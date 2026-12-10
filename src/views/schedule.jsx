@@ -8,7 +8,11 @@ import { JobPill, jobType, Avatars, member } from './common.jsx';
 import { fmt, fmtTime, isoDay, addDays, startOfWeek, startOfMonth, sameDay, by, dayDiff, sod } from '../util.js';
 import { editJob } from './jobs.jsx';
 
-const H0 = 6, H1 = 20, ROW = 56;
+const H0 = 6, H1 = 20;
+// An hour is 56px tall on a phone; on a computer the day stretches so 6am to 8pm fills the window (a multiple of 4, so
+// quarter-hour snapping stays on whole pixels).
+let ROW = 56;
+const rowFor = (wide) => (wide ? Math.max(56, Math.min(112, Math.floor((innerHeight - 176) / (H1 - H0) / 4) * 4)) : 56);
 const colorOf = (j, by) => (by === 'tech' ? member(j.assignees?.[0])?.color || 'var(--gray)' : jobType(j.type).color);
 export function ScheduleRoot({ layout }) {
   const st = useStore();
@@ -26,11 +30,12 @@ export function ScheduleRoot({ layout }) {
     <MenuButton icon="filter" label="Filter" items={() => [{ header: 'Show' }, { label: 'Everyone', checked: !tech, onClick: () => setTech('') }, ...list('team').filter((m) => m.active !== false).map((m) => ({ label: m.name, checked: tech === m.id, onClick: () => setTech(m.id) })), { sep: true }, { header: 'Colour by' }, { label: 'Job type', checked: colorBy === 'type', onClick: () => setColorBy('type') }, { label: 'Team member', checked: colorBy === 'tech', onClick: () => setColorBy('tech') }]} />
     {can('jobs', 2) && <IconBtn icon="plus" label="New job" onClick={() => { const d = new Date(day); d.setHours(8, 0, 0, 0); editJob(null, { start: d.toISOString() }); }} />}
   </>;
-  return <Page title="Schedule" subtitle={title} actions={actions}>
-    <div class="toolbar" style="justify-content:space-between">
-      <Segmented options={[...(L !== 'phone' ? [{ value: 'week', label: 'Week' }] : []), { value: 'day', label: 'Day' }, { value: 'month', label: 'Month' }]} value={view} onChange={setView} />
-      <div class="row nav-step"><IconBtn icon="chevL" label="Previous" onClick={() => step(-1)} /><Btn kind="gray" size="sm" onClick={() => setDay(sod(new Date()))}>Today</Btn><IconBtn icon="chevR" label="Next" onClick={() => step(1)} /></div>
-    </div>
+  const viewSeg = <Segmented options={[...(L !== 'phone' ? [{ value: 'week', label: 'Week' }] : []), { value: 'day', label: 'Day' }, { value: 'month', label: 'Month' }]} value={view} onChange={setView} />;
+  const stepper = <div class="row nav-step"><IconBtn icon="chevL" label="Previous" onClick={() => step(-1)} /><Btn kind="gray" size="sm" onClick={() => setDay(sod(new Date()))}>Today</Btn><IconBtn icon="chevR" label="Next" onClick={() => step(1)} /></div>;
+  const wide = L !== 'phone';
+  // On a computer the whole header is one line: where you are on the left, how you look at it and where you go on the right.
+  return <Page title={wide ? title : 'Schedule'} subtitle={wide ? 'Schedule' : title} actions={actions} ltExtra={wide && <div class="sch-tools">{stepper}{viewSeg}</div>} class="sch-page">
+    {!wide && <div class="toolbar" style="justify-content:space-between">{viewSeg}{stepper}</div>}
     {unscheduled > 0 && <button class="banner" style="--c:var(--blue);width:100%;text-align:left" onClick={() => import('../nav.js').then((n) => n.go('jobs'))}><Icon name="calendar" size={18} /><span class="grow">{unscheduled} job{unscheduled > 1 ? 's' : ''} waiting to be scheduled</span><Icon name="chevR" size={16} /></button>}
     <div key={view} class="fade-in">
       {view === 'week' && <TimeGrid days={Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(day), i))} jobs={jobs} colorBy={colorBy} onDay={(d) => { setDay(d); setView('day'); }} />}
@@ -42,6 +47,10 @@ export function ScheduleRoot({ layout }) {
 
 function TimeGrid({ days, jobs, colorBy, onDay }) {
   const body = useRef();
+  const wide = useLayout() !== 'phone';
+  const [, setVH] = useState(0);
+  useEffect(() => { const f = () => setVH(innerHeight); addEventListener('resize', f); return () => removeEventListener('resize', f); }, []);
+  ROW = rowFor(wide);
   const [drag, setDrag] = useState(null);
   const today = new Date();
   useEffect(() => { const el = body.current; if (el) el.scrollTop = Math.max(0, (Math.min(today.getHours(), 16) - H0 - 1) * ROW); }, []);
@@ -66,7 +75,7 @@ function TimeGrid({ days, jobs, colorBy, onDay }) {
     toast(`Moved to ${fmt(s, 'w')} ${fmtTime(s)}`, { icon: 'calendar', color: 'var(--blue)' });
   };
   const nowTop = ((today.getHours() + today.getMinutes() / 60) - H0) * ROW;
-  return <div class="cal">
+  return <div class="cal" style={`--row:${ROW}px`}>
     <div class="cal-head" style={`grid-template-columns:${cols}`}><div />{days.map((d) => <button class={`cal-dh ${sameDay(d, today) ? 'today' : ''}`} onClick={() => onDay?.(d)}>{fmt(d, 'wd')}<b>{d.getDate()}</b></button>)}</div>
     <div class="cal-body" ref={body} style={`grid-template-columns:${cols}`}>
       <div class="cal-hours">{Array.from({ length: H1 - H0 }, (_, i) => <div class="cal-hr">{i === 0 ? '' : new Intl.DateTimeFormat('en-AU', { hour: 'numeric' }).format(new Date(2000, 0, 1, H0 + i)).replace(' ', '')}</div>)}</div>

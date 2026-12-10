@@ -1,5 +1,5 @@
 import { h, Fragment } from 'preact';
-import { useState, useMemo, useRef, useLayoutEffect } from 'preact/hooks';
+import { useState, useMemo, useRef, useLayoutEffect, useEffect } from 'preact/hooks';
 import { S, useStore, list, get, save, events, labelOf, NOUN, can, logEvent } from '../store.js';
 import { open } from '../nav.js';
 import { Icon } from '../icons.jsx';
@@ -108,9 +108,24 @@ export function MemberChips({ value = [], onChange, single }) {
 export const Avatars = ({ ids: raw = [], size = 24 }) => { const ids = [...new Set(raw || [])]; return <span class="avatars">{ids.slice(0, 3).map((id) => { const m = member(id); return m && <Avatar name={m.name} c={m.color} size={size} />; })}{ids.length > 3 && <span class="c1 muted" style="margin-left:4px">+{ids.length - 3}</span>}</span>; };
 
 // Bulk selection bar
-export function BulkBar({ count, actions, onClear }) {
-  if (!count) return null;
-  return <div class="bulkbar glass-strong" role="toolbar" aria-label="Bulk actions"><span class="head tnum" style="white-space:nowrap">{count} selected</span>{actions.map((a) => <Btn size="sm" kind={a.danger ? 'danger' : 'gray'} icon={a.icon} onClick={a.onClick}>{a.label}</Btn>)}<IconBtn icon="xCircle" label="Clear selection" onClick={onClear} /></div>;
+export function BulkBar({ count, actions, onClear, active }) {
+  const show = active === undefined ? count > 0 : !!active;
+  const [mounted, setM] = useState(show), [out, setOut] = useState(false);
+  const keep = useRef({ count, actions });
+  if (show) keep.current = { count, actions };
+  useEffect(() => {
+    if (show) { setM(true); setOut(false); return; }
+    if (!mounted) return;
+    setOut(true); const t = setTimeout(() => { setM(false); setOut(false); }, 300);
+    return () => clearTimeout(t);
+  }, [show]);
+  if (!show && !mounted) return null;
+  const k = keep.current, none = !k.count;
+  return <div class={`bulkbar glass-strong ${out || !show ? 'out' : ''}`} role="toolbar" aria-label="Bulk actions" inert={out || !show || undefined}>
+    <span class="head tnum bulk-n" style="white-space:nowrap">{none ? 'Select items' : <><span key={k.count} class="num-pop">{k.count}</span> selected</>}</span>
+    {k.actions.filter(Boolean).map((a) => <Btn size="sm" kind={a.danger ? 'danger' : 'gray'} icon={a.icon} disabled={none} onClick={a.onClick}>{a.label}</Btn>)}
+    <IconBtn icon="xCircle" label="Done selecting" onClick={onClear} />
+  </div>;
 }
 export const DateChip = ({ d, overdueRed = true }) => { if (!d) return null; const late = overdueRed && new Date(d) < new Date(new Date().setHours(0, 0, 0, 0)); return <span class="c1 tnum" style={late ? 'color:var(--red);font-weight:600' : 'color:var(--label2)'}>{fmtDay(d)}</span>; };
 export { colorFor };
@@ -126,11 +141,29 @@ export function DataTable({ cols, rows, onRow, menu, bulk, toggle, label }) {
   }, [rows, sort]);
   const tpl = (bulk ? '28px ' : '') + cols.map((c) => c.w || 'minmax(0,1fr)').join(' ');
   const flip = (k) => setSort((x) => (x?.k !== k ? { k, dir: 1 } : x.dir === 1 ? { k, dir: -1 } : null));
-  return <div class="dt card" role="table" aria-label={label} style={`--dt:${tpl}`}>
+  // FLIP: remember where every row was, and when the order changes let each one travel from there
+  const box = useRef(), was = useRef(new Map()), order = useRef('');
+  useLayoutEffect(() => {
+    const el = box.current; if (!el) return;
+    const now = new Map(), rowsEl = el.querySelectorAll(':scope>.dt-r'), sig = sorted.map((r) => r.id).join();
+    rowsEl.forEach((n) => now.set(n.dataset.k, n.offsetTop));
+    const moved = order.current && order.current !== sig && rowsEl.length <= 600 && !matchMedia('(prefers-reduced-motion:reduce)').matches;
+    if (moved) {
+      const vh = innerHeight; let i = 0;
+      rowsEl.forEach((n) => {
+        const a = was.current.get(n.dataset.k), b = now.get(n.dataset.k); if (a == null || a === b) return;
+        const r = n.getBoundingClientRect(); if (r.bottom < -vh || r.top > vh * 2) return;
+        const d = Math.max(-vh, Math.min(vh, a - b));
+        n.animate([{ transform: `translateY(${d}px)` }, { transform: 'none' }], { duration: 460, delay: Math.min(i++, 14) * 9, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' });
+      });
+    }
+    was.current = now; order.current = sig;
+  });
+  return <div class="dt card" role="table" aria-label={label} style={`--dt:${tpl}`} ref={box}>
     <div class="dt-h" role="row">{bulk && <span />}{cols.map((c) => (c.sort
       ? <button role="columnheader" class={`dt-th ${c.align || ''} ${sort?.k === c.key ? 'on' : ''}`} aria-sort={sort?.k === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'} onClick={() => flip(c.key)}>{c.label}<Icon name={sort?.k === c.key && sort.dir === -1 ? 'chevD' : 'chevU'} size={11} sw={2.8} class="dt-arrow" /></button>
       : <span role="columnheader" class={`dt-th ${c.align || ''}`}>{c.label}</span>))}</div>
-    {sorted.map((r) => <div key={r.id} role="row" tabIndex={0} class={`dt-r ${bulk?.has(r.id) ? 'sel' : ''}`} onClick={() => (bulk ? toggle(r.id) : onRow(r))} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onRow(r); }}
+    {sorted.map((r) => <div key={r.id} data-k={r.id} role="row" tabIndex={0} class={`dt-r ${bulk?.has(r.id) ? 'sel' : ''}`} onClick={() => (bulk ? toggle(r.id) : onRow(r))} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onRow(r); }}
       onContextMenu={menu ? (e) => { e.preventDefault(); openMenu(e, menu(r)); } : undefined}>
       {bulk && <span onClick={(e) => e.stopPropagation()}><Check on={bulk.has(r.id)} onChange={() => toggle(r.id)} label="Select row" /></span>}
       {cols.map((c) => <div role="cell" class={`dt-c ${c.align || ''}`}>{c.render(r)}</div>)}

@@ -178,7 +178,7 @@ function MenuLayer({ close, items, x, y, anchor, press }) {
       left = x + mw > W - 8 ? x - mw : x; top = y + mh > H - 8 ? Math.max(8, y - mh) : y;
       src = { x: Math.max(left, Math.min(x, left + mw)), y: Math.max(top, Math.min(y, top + mh)), w: mw * 0.4, h: mh * 0.3 };
     }
-    left = Math.max(8, Math.min(left, W - mw - 8)); top = Math.max(8, Math.min(top, H - mh - 8));
+    left = Math.round(Math.max(8, Math.min(left, W - mw - 8))); top = Math.round(Math.max(8, Math.min(top, H - mh - 8)));
     mm.current = menuMorph(m, n, src, { x: left, y: top, w: mw, h: mh, r: phone ? 34 : 23 }, anchor && anchor.isConnected ? anchor : null, { hide: true });
     mm.current.open(); haptic();
     // the menu now sits over its button, so the tap that opened it must not land on the row that took the button's place
@@ -269,22 +269,35 @@ export function Page({ title, subtitle, back, backLabel = 'Back', actions, child
   const [scrolled, set] = useState(false);
   const wide = useLayout() !== 'phone';
   const onScroll = (e) => { const s = e.currentTarget.scrollTop > (noLT ? 2 : 34); if (s !== scrolled) set(s); };
-  // On larger screens the actions live in the title row until it scrolls away; only one copy is ever interactive.
-  const navHidden = wide && !noLT && !scrolled;
+  // The bar's buttons float in one place and never move; the title scrolls away underneath them.
+  const navHidden = false;
   const nbRef = useRef();
   // iOS 26 navigation bar items on a phone (measured): glass at the bar's top, 44pt tall; the back button a 44pt circle with
   // the chevron alone; icons side by side share one capsule, a text item has its own; glyphs in the label colour.
-  useLayoutEffect(() => {
+  const dress = () => {
     const nb = nbRef.current; if (!nb) return; const sec = nb.parentElement;
-    const groups = [nb.querySelector('.nav-actions'), sec && sec.querySelector('.lt-actions .lt-dup')].filter(Boolean);
-    const bk = nb.querySelector(':scope>.back'); if (bk) bk.classList.add('glassy');
+    const groups = [nb.querySelector('.nav-actions')].filter(Boolean);
+    // the title row keeps clear of the floating buttons
+    const na = groups[0], w = na ? Math.ceil(na.getBoundingClientRect().width) : 0; if (sec && sec._naw !== w) { sec._naw = w; sec.style.setProperty('--na-w', w + 'px'); }
+    // only ever write a class that is actually changing: an unchanged write still wakes every observer of the bar
+    const setC = (el, c, on) => { if (el.classList.contains(c) !== on) el.classList.toggle(c, on); };
+    const bk = nb.querySelector(':scope>.back'); if (bk) setC(bk, 'glassy', true);
     for (const acts of groups) {
       const kids = [...acts.children].filter((c) => c.offsetWidth || c.offsetHeight);
       const allIcons = kids.length > 0 && kids.every((c) => c.classList.contains('icon-btn'));
-      acts.classList.toggle('nb-group', allIcons); acts.classList.toggle('glass', allIcons);
-      for (const c of kids) { if (c.classList.contains('seg') || c.classList.contains('seg-scroll')) continue; c.classList.toggle('nb-item', !allIcons); c.classList.toggle('glassy', !allIcons && !c.classList.contains('filled')); }
+      setC(acts, 'nb-group', allIcons); setC(acts, 'glass', allIcons);
+      for (const c of kids) { if (c.classList.contains('seg') || c.classList.contains('seg-scroll')) continue; setC(c, 'nb-item', !allIcons); setC(c, 'glassy', !allIcons && !c.classList.contains('filled')); }
     }
-  });
+  };
+  useLayoutEffect(dress);
+  // a button that re-renders on its own (busy, done) rewrites its class list; put the bar styling back straight away
+  useEffect(() => {
+    const nb = nbRef.current; if (!nb) return;
+    let busy = false;
+    const mo = new MutationObserver(() => { if (busy) return; busy = true; try { dress(); } finally { mo.takeRecords(); busy = false; } });
+    mo.observe(nb, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    return () => mo.disconnect();
+  }, []);
   return (
     <section class={`page ${scrolled ? 'scrolled' : ''} ${back ? 'sub' : ''} ${noLT ? 'nolt' : ''} ${cls}`}>
       <header class="navbar" ref={nbRef}>
@@ -293,7 +306,7 @@ export function Page({ title, subtitle, back, backLabel = 'Back', actions, child
         <div class="nav-actions" inert={navHidden || undefined} aria-hidden={navHidden || undefined}>{actions}</div>
       </header>
       <div class="scroller" onScroll={onScroll}>
-        {!noLT && <div class={`lt ${narrow ? 'narrow' : ''}`}><div class="grow" style="min-width:0">{titleIcon}<h1 class="t-lt">{title}</h1>{subtitle && <div class="subtitle">{subtitle}</div>}</div>{(ltExtra || actions) && <div class="lt-actions">{ltExtra}{actions && wide && <span class="lt-dup" inert={scrolled || undefined} aria-hidden={scrolled || undefined}>{actions}</span>}</div>}</div>}
+        {!noLT && <div class={`lt ${narrow ? 'narrow' : ''}`}><div class="grow" style="min-width:0">{titleIcon}<h1 class="t-lt">{title}</h1>{subtitle && <div class="subtitle">{subtitle}</div>}</div>{ltExtra && <div class="lt-actions">{ltExtra}</div>}</div>}
         {noLT && <div class="nolt-pad" />}
         <div class={`content ${narrow ? 'narrow' : ''} ${bodyClass}`}>{children}</div>
       </div>
@@ -364,7 +377,9 @@ export function Toggle({ on, onChange, label, disabled }) {
     const settle = (ms) => { clearTimeout(dropT); dropT = setTimeout(() => sw.classList.remove('held'), ms); };
     const down = (e) => { if (e.button > 0 || sw.disabled) return; ptr = Date.now(); d = { id: e.pointerId, x0: e.clientX, on: !!st.current.on, moved: false, x: st.current.on ? 22 : 0 }; lift(true); try { sw.setPointerCapture(e.pointerId); } catch {} };
     const move = (e) => { if (!d || e.pointerId !== d.id) return; const dx = e.clientX - d.x0; if (!d.moved && Math.abs(dx) > 5) { d.moved = true; sw.classList.add('drag'); } if (!d.moved) return;
-      let x = (d.on ? 22 : 0) + dx; x = x < 0 ? x * 0.31 : x > 22 ? 22 + (x - 22) * 0.31 : x; d.x = Math.max(0, Math.min(22, x));
+      /* past either end the knob gives a few pixels and no more, however far the pointer goes */
+      const rb = (o) => Math.sign(o) * 4 * (1 - 1 / (1 + Math.abs(o) / 16));
+      let x = (d.on ? 22 : 0) + dx; x = x < 0 ? rb(x) : x > 22 ? 22 + rb(x - 22) : x; d.x = Math.max(0, Math.min(22, x));
       knob.style.transform = `translateX(${x.toFixed(1)}px)`; sw.style.setProperty('--p', (d.x / 22).toFixed(3)); };
     const up = (e) => { if (!d || e.pointerId !== d.id) return; const dd = d; d = null; sw.classList.remove('drag'); knob.style.removeProperty('transform'); sw.style.removeProperty('--p'); ptr = Date.now();
       if (e.type !== 'pointerup') { settle(0); return; } const next = dd.moved ? dd.x > 11 : !dd.on;
@@ -375,7 +390,7 @@ export function Toggle({ on, onChange, label, disabled }) {
   }, []);
   return <button ref={ref} type="button" role="switch" aria-checked={!!on} aria-label={label} disabled={disabled} class={`toggle ${on ? 'on' : ''}`}><span class="knob" /></button>;
 }
-export const Check = ({ on, onChange, c, label, square }) => <button role="checkbox" aria-checked={!!on} aria-label={label || 'Toggle'} class={`check ${on ? 'on' : ''} ${square ? 'sq' : ''}`} style={c ? `--c:${c}` : ''} onClick={(e) => { e.stopPropagation(); onChange(!on); }}><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></button>;
+export const Check = ({ on, onChange, c, label, square }) => <button role="checkbox" aria-checked={!!on} aria-label={label || 'Toggle'} class={`check ${on ? 'on' : ''} ${square ? 'sq' : ''}`} style={c ? `--c:${c}` : ''} onClick={(e) => { e.stopPropagation(); onChange(!on); }}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg></button>;
 export function Segmented({ options, value, onChange, block, class: cls = '', size }) {
   const ref = useRef(), ctl = useRef(), live = useRef({});
   const menu = false;

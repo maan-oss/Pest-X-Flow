@@ -67,8 +67,19 @@ function applyTheme() {
   const dark = p.theme === 'dark' || (p.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   try { localStorage.setItem('circuit:theme', p.theme || 'light'); } catch {}
-  const acc = p.accent && p.accent !== 'blue' ? `var(--${p.accent})` : '';
-  document.documentElement.style.setProperty('--accent', acc || 'var(--blue)');
+  // the accent is one of the system colours or any colour the person picked; text on it flips to black when it is light
+  const custom = /^#[0-9a-f]{6}$/i.test(p.accent || '');
+  const acc = custom ? p.accent : p.accent && p.accent !== 'blue' ? `var(--${p.accent})` : '';
+  const root = document.documentElement;
+  root.style.setProperty('--accent', acc || 'var(--blue)');
+  try {
+    const i = document.createElement('i'); i.style.cssText = `position:absolute;visibility:hidden;color:${acc || 'var(--blue)'}`; root.appendChild(i);
+    const [r, g, b] = getComputedStyle(i).color.match(/[\d.]+/g).map(Number); i.remove();
+    const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    root.style.setProperty('--on-accent', 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) > 0.55 ? '#000' : '#fff');
+  } catch {}
+  root.dataset.density = p.density === 'compact' ? 'compact' : 'comfortable';
+  root.classList.toggle('rm', p.motion === 'reduced');
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#000000' : '#F2F2F7');
 }
 
@@ -382,7 +393,7 @@ function App() {
   useEffect(() => onNav(() => navTick((n) => n + 1)), []);
   useEffect(() => { const f = () => navTick((n) => n + 1); addEventListener('circuit:nav', f); return () => removeEventListener('circuit:nav', f); }, []);
   useEffect(() => { initLiquid(); boot().then(() => { applyTheme(); if (S.prefs.pinHash) setLocked(true); try { migrateTrade(); } catch {} setTimeout(() => setBooted(true), 350); startEngine(); startWeb(); }).catch((e) => { console.error(e); setBooted(true); }); }, []);
-  useEffect(() => { applyTheme(); const mq = matchMedia('(prefers-color-scheme: dark)'); mq.addEventListener('change', applyTheme); return () => mq.removeEventListener('change', applyTheme); }, [st.prefs.theme, st.prefs.accent]);
+  useEffect(() => { applyTheme(); const mq = matchMedia('(prefers-color-scheme: dark)'); mq.addEventListener('change', applyTheme); return () => mq.removeEventListener('change', applyTheme); }, [st.prefs.theme, st.prefs.accent, st.prefs.density, st.prefs.motion]);
   useEffect(() => onError((m) => toast(m, { icon: 'warn', color: 'var(--red)', duration: 4200 })), []);
   useEffect(() => { setMounted((m) => [NAV.tab, ...m.filter((t) => t !== NAV.tab)].slice(0, 3)); }, [NAV.tab]);
   useEffect(() => { if (NAV.anim) { const t = setTimeout(clearAnim, 470); return () => clearTimeout(t); } }, [NAV.seq]);

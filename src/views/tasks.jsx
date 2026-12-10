@@ -44,7 +44,7 @@ export function TasksRoot() {
     {groups.map(([title, items, c]) => items.length > 0 && <Section title={<span style={`color:${c}`}>{title}</span>} more={<span class="muted c1 tnum">{items.length}</span>}><div class="list" key={who + type + src}>{items.map((t) => <TaskRow key={t.id} t={t} bulk={bulk} toggle={toggle} />)}</div></Section>)}
     {!open_.length && <Empty icon="checkCircle" title="All caught up" message="New tasks from reminders, webforms and jobs land here automatically." action={can('tasks', 2) && <Btn kind="filled" icon="plus" onClick={() => editTask()}>New task</Btn>} />}
     {showDone && done.length > 0 && <Section title="Completed"><div class="list">{done.slice(0, 50).map((t) => <TaskRow key={t.id} t={t} bulk={bulk} toggle={toggle} />)}</div></Section>}
-    <BulkBar count={bulk?.size || 0} onClear={() => setBulk(null)} actions={[
+    <BulkBar count={bulk?.size || 0} active={!!bulk} onClear={() => setBulk(null)} actions={[
       { label: 'Complete', icon: 'check', onClick: () => { [...bulk].forEach((id) => complete(get('tasks', id), true)); setBulk(null); } },
       { label: 'Assign', icon: 'person', onClick: (e) => openMenu(e, list('team').map((m) => ({ label: m.name, onClick: () => { [...bulk].forEach((id) => save('tasks', { id, assignee: m.id })); toast(`Assigned to ${m.name}`); setBulk(null); } }))) },
       { label: 'Due', icon: 'calendar', onClick: (e) => openMenu(e, [['Today', 0], ['Tomorrow', 1], ['Next week', 7]].map(([l, d]) => ({ label: l, onClick: () => { const x = addDays(new Date(), d); x.setHours(9, 0, 0, 0); [...bulk].forEach((id) => save('tasks', { id, due: x.toISOString() })); setBulk(null); } }))) },

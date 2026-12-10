@@ -5,7 +5,7 @@ import { go, open, push } from '../nav.js';
 import { Icon } from '../icons.jsx';
 import { Page, Btn, IconBtn, Segmented, Row, Avatar, Pill, Empty, Ico, Section, MenuButton, toast, openMenu, Check, useLayout } from '../ui.jsx';
 import { AreaChart, BarChart, Donut, Spark, Ticker, Ring } from '../charts.jsx';
-import { Timeline, JobPill, jobType, Avatars, member, assetType, DateChip } from './common.jsx';
+import { Timeline, JobPill, jobType, Avatars, member, assetType, DateChip, DataTable } from './common.jsx';
 import { money, compact, fmt, fmtDay, fmtTime, dayDiff, by, sum, round2, monthKey, addMonths, startOfMonth, sameDay, startOfWeek, addDays, rel, groupBy } from '../util.js';
 import { invStatus, invBalance, invTotal, computeAlerts, withAttach } from '../automation.js';
 import { sendQueued, gmailReady } from '../comms.jsx';
@@ -97,8 +97,10 @@ function ActivityFeed({ limit = 8 }) {
   return <div class="tl">{ev.map((e, i) => <div class="tl-i" style={`animation-delay:${i * 40}ms`}><span class="tl-dot" style={`--c:${{ create: 'var(--blue)', status: 'var(--green)', email: 'var(--blue)', call: 'var(--green)', payment: 'var(--green)', delete: 'var(--red)', auto: 'var(--purple)', form: 'var(--orange)', note: 'var(--yellow)' }[e.k] || 'var(--gray)'}`}><Icon name={{ create: 'plus', status: 'checkCircle', email: 'mail', call: 'phone', sms: 'message', payment: 'dollar', delete: 'trash', auto: 'auto', form: 'form', note: 'note', file: 'clip' }[e.k] || 'pencil'} size={11} sw={2.4} /></span><button class="tt" style="text-align:left" onClick={() => e.c && e.i && open(e.c, e.c === 'customers' ? e.i : e.i)}>{e.x}</button><div class="tm">{rel(e.t)}{e.u ? ` · ${member(e.u)?.name || ''}` : ''}</div></div>)}</div>;
 }
 
+const KIND = { tasks: 'Task', invoices: 'Invoice', documents: 'Document', team: 'Licence or training', customers: 'Service due', jobs: 'Job today', outbox: 'Outbox' };
 export function AlertsView() {
   const st = useStore();
+  const wide = useLayout() !== 'phone';
   const [seg, setSeg] = useState('alerts');
   const alerts = useMemo(() => computeAlerts(), [st.version]);
   const seen = new Set(S.prefs.seenAlerts || []);
@@ -109,7 +111,13 @@ export function AlertsView() {
   return <Page title="Alerts" actions={seg === 'alerts' && alerts.length > 0 && <Btn kind="plain" onClick={markAll}>Mark all read</Btn>}>
     <div class="mb16"><Segmented options={[{ value: 'alerts', label: 'Alerts', count: alerts.filter((a) => !seen.has(a.id)).length || null }, { value: 'outbox', label: 'Outbox', count: outbox.length || null }, { value: 'activity', label: 'Activity' }]} value={seg} onChange={setSeg} /></div>
     <div key={seg} class="fade-in">
-      {seg === 'alerts' && (alerts.length ? <div class="list">{alerts.map((a) => <Row icon={a.icon} ic={a.color} title={<span style={seen.has(a.id) ? '' : 'font-weight:600'}>{a.title}</span>} sub={a.sub} detail={<>{!seen.has(a.id) && <span class="dot" style="--c:var(--accent)" />}<span class="c1 muted">{fmtDay(a.when)}</span></>} chevron onClick={() => openA(a)} />)}</div> : <Empty icon="bell" title="You’re all caught up" message="Overdue tasks, unpaid invoices, expiring licences and service due dates appear here." />)}
+      {seg === 'alerts' && wide && alerts.length > 0 && <DataTable label="Alerts" rows={alerts} onRow={openA} cols={[
+        { key: 'title', label: 'Alert', w: 'minmax(0,2.2fr)', sort: (a) => String(a.title).toLowerCase(), render: (a) => <><Ico name={a.icon} c={a.color} /><div class="dt-s"><div class="dt-1" style={seen.has(a.id) ? 'font-weight:500' : ''}>{a.title}</div></div>{!seen.has(a.id) && <span class="dot" style="--c:var(--accent);flex:none" />}</> },
+        { key: 'sub', label: 'About', w: 'minmax(0,1.6fr)', render: (a) => <span class="ell dim">{a.sub}</span> },
+        { key: 'kind', label: 'Type', w: '150px', sort: (a) => KIND[a.c] || '', render: (a) => <span class="dim">{KIND[a.c] || 'Alert'}</span> },
+        { key: 'when', label: 'Date', w: '120px', align: 'r', sort: (a) => String(a.when || ''), render: (a) => <span class="tnum dim">{a.when ? fmtDay(a.when) : ''}</span> },
+      ]} />}
+      {seg === 'alerts' && !(wide && alerts.length > 0) && (alerts.length ? <div class="list">{alerts.map((a) => <Row icon={a.icon} ic={a.color} title={<span style={seen.has(a.id) ? '' : 'font-weight:600'}>{a.title}</span>} sub={a.sub} detail={<>{!seen.has(a.id) && <span class="dot" style="--c:var(--accent)" />}<span class="c1 muted">{fmtDay(a.when)}</span></>} chevron onClick={() => openA(a)} />)}</div> : <Empty icon="bell" title="You’re all caught up" message="Overdue tasks, unpaid invoices, expiring licences and service due dates appear here." />)}
       {seg === 'outbox' && <>
         {outbox.length > 0 && <div class="row mb16"><div class="grow sub muted">{gmailReady() ? 'Sends from your Gmail.' : 'Connect Gmail in Settings → Integrations to send these in one tap. Until then each opens in your mail app.'}</div>{gmailReady() && <Btn kind="filled" icon="send" onClick={sendAll}>Send all</Btn>}</div>}
         {outbox.length ? <div class="list">{outbox.map((m) => <Row icon={m.status === 'failed' ? 'warn' : 'mail'} ic={m.status === 'failed' ? 'var(--red)' : 'var(--blue)'} soft title={m.subject} sub={`${m.to} · ${({ reminder: 'Service reminder', chase: 'Overdue reminder', receipt: 'Receipt', followup: 'Quote follow-up', report: 'Scheduled report' })[m.kind] || 'Email'}${m.error ? ' · ' + m.error : ''}`} detail={<Btn size="sm" kind="tinted" onClick={(e) => { e.stopPropagation(); return sendQueued(withAttach(m)); }}>Send</Btn>} onClick={() => sendQueued(withAttach(m))} swipe={[{ label: 'Discard', icon: 'trash', c: 'var(--red)', onClick: () => save('messages', { id: m.id, status: 'discarded' }, { silent: true }) }]} menu={[{ label: 'Send', icon: 'send', onClick: () => sendQueued(withAttach(m)) }, { label: 'Discard', icon: 'trash', danger: true, onClick: () => save('messages', { id: m.id, status: 'discarded' }, { silent: true }) }]} />)}</div> : <Empty icon="send" title="Outbox is empty" message="Automated reminders, follow-ups and receipts wait here until they’re sent." />}

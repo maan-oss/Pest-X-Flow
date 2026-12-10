@@ -160,6 +160,8 @@ export const ICON_CHOICES = ['ant','spray','station','rodent','spider','drop','b
 
 export function Icon({ name, size = 20, sw = 1.7, class: cls, style, title }) {
   const markup = (typeof name === 'string' && Object.prototype.hasOwnProperty.call(ICONS, name) && ICONS[name]) || ICONS.circle;
+  // an odd-sized glyph centred in an even-sized control lands on a half pixel and looks soft on a 1x display
+  if (typeof size === 'number' && size % 2) size += 1;
   return h('svg', {
     width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': sw,
     'stroke-linecap': 'round', 'stroke-linejoin': 'round', class: cls, style, 'aria-hidden': title ? undefined : 'true', role: title ? 'img' : undefined,

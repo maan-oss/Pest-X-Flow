@@ -38,7 +38,7 @@ export function JobsRoot({ sel, layout }) {
     <MenuButton icon="filter" label="Filter" items={() => [{ header: 'Assigned to' }, { label: 'Everyone', checked: !tech, onClick: () => setTech('') }, ...list('team').map((m) => ({ label: m.name, checked: tech === m.id, onClick: () => setTech(m.id) })), { sep: true }, { label: bulk ? 'Done selecting' : 'Select', icon: 'checkCircle', onClick: () => setBulk(bulk ? null : new Set()) }, { label: 'Export to Excel', icon: 'download', onClick: () => exportXLSX('Jobs', JOB_COLS, rows) }]} />
     {can('jobs', 2) && <IconBtn icon="plus" label="New job" onClick={() => editJob()} />}
   </>;
-  const bulkEl = <BulkBar count={bulk?.size || 0} onClear={() => setBulk(null)} actions={[
+  const bulkEl = <BulkBar count={bulk?.size || 0} active={!!bulk} onClear={() => setBulk(null)} actions={[
       { label: 'Status', icon: 'checkCircle', onClick: (e) => openMenu(e, JOB_STATUSES.map((s) => ({ label: s.name, icon: s.icon, onClick: () => { [...bulk].forEach((id) => save('jobs', { id, status: s.name })); toast(`${bulk.size} jobs → ${s.name}`); setBulk(null); } }))) },
       { label: 'Assign', icon: 'person', onClick: (e) => openMenu(e, list('team').map((m) => ({ label: m.name, onClick: () => { [...bulk].forEach((id) => save('jobs', { id, assignees: [m.id] })); toast(`Assigned to ${m.name}`); setBulk(null); } }))) },
       { label: 'Export', icon: 'download', onClick: () => exportXLSX('Jobs', JOB_COLS, [...bulk].map((id) => get('jobs', id))) },
@@ -159,12 +159,15 @@ export function JobDetail({ id, back, backLabel, embedded }) {
   const revenue = inv ? round2(invTotal(inv) / 1.1) : 0;
   const nextAction = j.status === 'Scheduled' ? { label: 'Start job', icon: 'play', kind: 'filled', fn: () => setStatus(j, 'In progress') } : j.status === 'In progress' ? { label: 'Complete job', icon: 'checkCircle', kind: 'filled', fn: () => setStatus(j, 'Completed') } : j.status === 'Completed' && !j.invoiceId && can('invoices', 2) ? { label: 'Create invoice', icon: 'receipt', kind: 'filled', fn: () => invoiceJob(j) } : null;
   const assets = (j.assetIds || []).map((a) => get('assets', a)).filter(Boolean);
+  const scheduleEl = () => <Section title="Schedule"><div class="card pad"><KV rows={[['When', j.start ? `${fmt(j.start, 'W')} · ${fmtTime(j.start)}${j.end ? '–' + fmtTime(j.end) : ''}` : 'Not scheduled'], ['Assigned', [...new Set(j.assignees || [])].length ? <span class="row wrap" style="justify-content:flex-end;gap:6px">{[...new Set(j.assignees)].map((a) => <span class="row" style="gap:5px"><Avatar name={member(a)?.name} c={member(a)?.color} size={22} />{member(a)?.name?.split(' ')[0]}</span>)}</span> : 'Unassigned'], ['Site', site ? `${site.name} · ${site.address || ''}` : '—'], ['Access', site?.access], ['Source', j.source]]} /></div></Section>;
   return <Page title={j.title} back={embedded ? null : back} backLabel={backLabel} noLT actions={<>{ed && <Btn kind="plain" onClick={() => editJob(id)}>Edit</Btn>}<MenuButton items={() => jobMenu(j)} />{embedded && <IconBtn icon="x" label="Close and show all jobs" onClick={() => deselect()} />}</>}>
-    <div class="hero rise">
+    <div class="dwrap"><div class="dgrid">
+    <div class="d-head"><div class="hero rise">
       <Ico name={t.icon} c={t.color} size="xl" />
       <div class="grow" style="min-width:0"><div class="c1 muted tnum" style="font-weight:600">{j.number} · {j.type}</div><h1 style="font-size:24px">{j.title}</h1>
         <div class="row wrap mt8" style="gap:6px"><button onClick={(e) => ed && openMenu(e, JOB_STATUSES.map((s) => ({ label: s.name, checked: j.status === s.name, onClick: () => setStatus(j, s.name) })))} aria-label="Change status"><Pill c={sStat.color} dot lg>{j.status}<Icon name="chevD" size={12} sw={2.4} /></Pill></button>{j.priority === 'high' && <Pill c="var(--red)" lg>High priority</Pill>}{j.source === 'Website' && <Pill c="var(--blue)" lg><Icon name="webform" size={13} sw={2.2} />Website booking</Pill>}</div></div>
-    </div>
+    </div></div>
+    <aside class="d-side">
     <div class="hero-actions rise" style="animation-delay:60ms">
       <button class="qa" disabled={!c} onClick={() => startCall({ customerId: c.id })}><Icon name="phone" size={22} />Call</button>
       <button class="qa" disabled={!c} onClick={() => composeSMS({ customerId: c.id, rc: 'jobs', rid: id, body: j.status === 'Scheduled' ? 'On my way — see you in about 20 minutes.' : '' })}><Icon name="message" size={22} />Message</button>
@@ -173,11 +176,15 @@ export function JobDetail({ id, back, backLabel, embedded }) {
     </div>
     {nextAction && ed && <div class="mt12 rise cta-row" style="animation-delay:90ms"><Btn kind={nextAction.kind} icon={nextAction.icon} size="lg" block onClick={nextAction.fn}>{nextAction.label}</Btn></div>}
     {(j.report || ['In progress', 'Completed', 'Invoiced'].includes(j.status)) && <div class="mt12 rise" style="animation-delay:110ms"><ReportCard j={j} /></div>}
-    <div class="row wrap mt16" style="gap:6px">{c && <ELink c="customers" id={c.id} />}{site && <ELink c="sites" id={site.id} label={site.name} />}{j.quoteId && <ELink c="quotes" id={j.quoteId} />}{inv && <ELink c="invoices" id={inv.id} />}{j.dealId && <ELink c="deals" id={j.dealId} />}</div>
+    <div class="d-wide rise" style="animation-delay:130ms">{scheduleEl()}</div>
+    </aside>
+    <div class="d-body">
+    <div class="row wrap mt16 d-links" style="gap:6px">{c && <ELink c="customers" id={c.id} />}{site && <ELink c="sites" id={site.id} label={site.name} />}{j.quoteId && <ELink c="quotes" id={j.quoteId} />}{inv && <ELink c="invoices" id={inv.id} />}{j.dealId && <ELink c="deals" id={j.dealId} />}</div>
     <div class="seg-scroll" style="margin-top:8px"><Segmented options={[{ value: 'details', label: 'Details' }, { value: 'checklist', label: 'Checklist', count: (j.checklist || []).length ? `${(j.checklist || []).filter((x) => x.done).length}/${j.checklist.length}` : null }, { value: 'forms', label: 'Forms', count: subs.length || null }, { value: 'files', label: 'Photos', count: (j.attachments || []).filter((f) => /^image\//.test(f.type || '')).length || null }, can('money') ? { value: 'costs', label: 'Time & costs' } : null, { value: 'history', label: 'Timeline' }].filter(Boolean)} value={tab} onChange={setTab} /></div>
-    <div key={tab} class={panelCls}>
+    <div key={tab} class={`${panelCls} ${tab === 'details' ? 'cols' : ''}`}>
       {tab === 'details' && <>
-        <Section title="Schedule"><div class="card pad"><KV rows={[['When', j.start ? `${fmt(j.start, 'W')} · ${fmtTime(j.start)}${j.end ? '–' + fmtTime(j.end) : ''}` : 'Not scheduled'], ['Assigned', [...new Set(j.assignees || [])].length ? <span class="row wrap" style="justify-content:flex-end;gap:6px">{[...new Set(j.assignees)].map((a) => <span class="row" style="gap:5px"><Avatar name={member(a)?.name} c={member(a)?.color} size={22} />{member(a)?.name?.split(' ')[0]}</span>)}</span> : 'Unassigned'], ['Site', site ? `${site.name} · ${site.address || ''}` : '—'], ['Access', site?.access], ['Source', j.source]]} /></div></Section>
+        <div class="d-narrow">{scheduleEl()}</div>
+        {!j.description && !assets.length && <div class="d-wide"><Section title="Scope of work"><div class="card pad muted sub">No scope of work written yet.{ed && <> <button class="link" onClick={() => editJob(id)}>Add it</button></>}</div></Section></div>}
         {j.description && <Section title="Scope of work"><div class="card pad sub" style="white-space:pre-wrap">{j.description}</div></Section>}
         {assets.length > 0 && <Section title="Assets on this job" footer="Completing the job records a service on each asset and schedules the next one."><div class="list">{assets.map((a) => <Row icon={assetType(a.type).icon} ic="var(--indigo)" soft title={a.type} sub={[a.make, a.location].filter(Boolean).join(' · ')} detail={a.nextDue && <span class="c1 muted">Next {fmt(a.nextDue, 'd')}</span>} />)}</div></Section>}
       </>}
@@ -191,6 +198,8 @@ export function JobDetail({ id, back, backLabel, embedded }) {
       </>}
       {tab === 'history' && <Section title="Timeline">{ed && <NoteBox cu={j.customerId} j={id} c="jobs" i={id} />}<div class="card pad"><Timeline j={id} /></div></Section>}
     </div>
+    </div>
+    </div></div>
   </Page>;
 }
 function TimeSheet({ close, j }) {

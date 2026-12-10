@@ -38,7 +38,7 @@ export function Floating({ anchor, open, onClose, children, placement = 'bottom-
     let top = r.bottom + gap;
     if (top + hgt > H - 8 && r.top - gap - hgt > 8) top = r.top - gap - hgt;
     else if (top + hgt > H - 8) top = Math.max(8, H - hgt - 8);
-    const f = { x: left, y: top, w, h: hgt, r: mqPhone.matches ? 26 : 20 };
+    const f = { x: Math.round(left), y: Math.round(top), w, h: hgt, r: mqPhone.matches ? 26 : 20 };
     if (!mm.current) {
       mm.current = menuMorph(el, n, null, f, a, { edge });
       el.dataset.pre = ''; mm.current.open();
@@ -215,7 +215,8 @@ export function CalendarPop({ value, onPick, onClear }) {
 }
 // UIDatePicker wheels: one shared selection band, rows curve away from it like a drum, AM/PM is its own short wheel
 function Wheel({ items, index, onChange, label, width = 56, cls = '' }) {
-  const ref = useRef(), IH = 36, t = useRef(0), lock = useRef(false), raf = useRef(0);
+  const ref = useRef(), inner = useRef(), IH = 36, t = useRef(0), lock = useRef(false), raf = useRef(0), an = useRef(0), drag = useRef(null), sup = useRef(0);
+  const live = useRef({}); live.current = { index, onChange, n: items.length };
   const curve = () => {
     const el = ref.current; if (!el) return; const c = el.scrollTop / IH;
     el.querySelectorAll('.wheel-i').forEach((b, i) => { const d = Math.max(-2.6, Math.min(2.6, i - c)), a = Math.abs(d);
@@ -223,13 +224,49 @@ function Wheel({ items, index, onChange, label, width = 56, cls = '' }) {
       b.style.opacity = (1 - Math.min(1, a / 2.7) * 0.82).toFixed(3); b.classList.toggle('mid', a < 0.5); });
   };
   useLayoutEffect(() => { const el = ref.current; if (el && !lock.current) el.scrollTop = index * IH; curve(); }, [index]);
+  useEffect(() => () => { cancelAnimationFrame(an.current); cancelAnimationFrame(raf.current); clearTimeout(t.current); }, []);
+  // every move to a row takes about the same short time, however far away the row is
+  const glide = (to, ms = 300) => {
+    const el = ref.current; if (!el) return; cancelAnimationFrame(an.current); clearTimeout(t.current); lock.current = true; el.style.scrollSnapType = 'none';
+    const from = el.scrollTop, t0 = performance.now(), dur = matchMedia('(prefers-reduced-motion:reduce)').matches ? 1 : ms / (window.__ts || 1);
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - p, 4); el.scrollTop = from + (to - from) * e; curve();
+      if (p < 1) an.current = requestAnimationFrame(step); else { el.scrollTop = to; curve(); setTimeout(() => { if (!drag.current) { el.style.scrollSnapType = ''; lock.current = false; } }, 140); }
+    };
+    an.current = requestAnimationFrame(step);
+  };
+  const pick = (i, ms) => { const L = live.current; i = Math.max(0, Math.min(L.n - 1, i)); if (i !== L.index) { L.onChange(i); haptic(); } glide(i * IH, ms); };
   const onScroll = () => {
     cancelAnimationFrame(raf.current); raf.current = requestAnimationFrame(curve);
-    clearTimeout(t.current); t.current = setTimeout(() => { const el = ref.current; if (!el) return; const i = Math.max(0, Math.min(items.length - 1, Math.round(el.scrollTop / IH))); lock.current = true; if (i !== index) { onChange(i); haptic(); } el.scrollTo({ top: i * IH, behavior: 'smooth' }); setTimeout(() => (lock.current = false), 260); }, 90);
+    if (lock.current) return;
+    clearTimeout(t.current); t.current = setTimeout(() => { const el = ref.current; if (!el || lock.current) return; pick(Math.round(el.scrollTop / IH), 200); }, 90);
   };
-  const key = (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const i = Math.max(0, Math.min(items.length - 1, index + (e.key === 'ArrowDown' ? 1 : -1))); onChange(i); } };
-  return <div class={`wheel ${cls}`} style={`width:${width}px`}><div ref={ref} class="wheel-s" role="listbox" aria-label={label} tabIndex={0} onScroll={onScroll} onKeyDown={key}>
-    <div style={`height:${IH * 2}px`} />{items.map((x, i) => <button type="button" role="option" aria-selected={i === index} tabIndex={-1} class={`wheel-i ${i === index ? 'on' : ''}`} onClick={() => { onChange(i); ref.current.scrollTo({ top: i * IH, behavior: 'smooth' }); }}>{x}</button>)}<div style={`height:${IH * 2}px`} />
+  // a mouse can take hold of the drum: it follows the pointer, stretches a little past either end and springs back,
+  // and a flick carries it on to the row it was heading for
+  const down = (e) => {
+    if (e.pointerType === 'touch' || e.button > 0) return; const el = ref.current;
+    drag.current = { id: e.pointerId, y0: e.clientY, s0: el.scrollTop, moved: false, last: e.clientY, lt: performance.now(), v: 0, over: 0 };
+  };
+  const move = (e) => {
+    const d = drag.current, el = ref.current; if (!d || e.pointerId !== d.id) return; const dy = e.clientY - d.y0;
+    if (!d.moved) { if (Math.abs(dy) < 4) return; d.moved = true; cancelAnimationFrame(an.current); clearTimeout(t.current); lock.current = true; el.style.scrollSnapType = 'none'; d.s0 = el.scrollTop; d.y0 = e.clientY; try { el.setPointerCapture(e.pointerId); } catch {} el.classList.add('grab'); inner.current.style.transition = 'none'; return; }
+    const now = performance.now(), dt = Math.max(1, now - d.lt); d.v = 0.65 * d.v + 0.35 * ((e.clientY - d.last) / dt); d.last = e.clientY; d.lt = now;
+    const max = (live.current.n - 1) * IH, sc = d.s0 - dy, over = sc < 0 ? sc : sc > max ? sc - max : 0;
+    el.scrollTop = Math.max(0, Math.min(max, sc));
+    d.over = over ? Math.sign(over) * 64 * (1 - 1 / (1 + Math.abs(over) / 120)) : 0;
+    inner.current.style.transform = d.over ? `translateY(${(-d.over).toFixed(1)}px)` : ''; curve();
+  };
+  const up = (e) => {
+    const d = drag.current, el = ref.current; if (!d || e.pointerId !== d.id) return; drag.current = null; if (!d.moved) return;
+    el.classList.remove('grab'); sup.current = performance.now();
+    if (d.over) { const n = inner.current; n.style.transition = 'transform 560ms cubic-bezier(.2,1.4,.36,1)'; n.style.transform = ''; setTimeout(() => { n.style.transition = ''; }, 600); }
+    const stale = performance.now() - d.lt > 80, proj = el.scrollTop - (stale ? 0 : d.v * 190);
+    pick(Math.round(proj / IH), d.over ? 260 : 320 + Math.min(240, Math.abs(proj - el.scrollTop) * 0.5));
+  };
+  const key = (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); pick(index + (e.key === 'ArrowDown' ? 1 : -1), 180); } };
+  return <div class={`wheel ${cls}`} style={`width:${width}px`}><div ref={ref} class="wheel-s" role="listbox" aria-label={label} tabIndex={0} onScroll={onScroll} onKeyDown={key}
+    onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+    <div class="wheel-in" ref={inner}><div style={`height:${IH * 2}px`} />{items.map((x, i) => <button type="button" role="option" aria-selected={i === index} tabIndex={-1} class={`wheel-i ${i === index ? 'on' : ''}`} onClick={() => { if (performance.now() - sup.current < 300) return; pick(i, 300); }}>{x}</button>)}<div style={`height:${IH * 2}px`} /></div>
   </div></div>;
 }
 const HOURS = Array.from({ length: 12 }, (_, i) => String(i === 0 ? 12 : i));

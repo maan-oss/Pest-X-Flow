@@ -2,7 +2,9 @@
 // Springs, optics and gestures follow UIKit on iOS 26.5 as measured frame by frame (Liquidum, MIT):
 // the flex press, the tab bar's liquid lens, the segmented control's lens, menus that grow out of their
 // button, alerts and sheets. Everything is plain DOM so Preact components can hand it their elements.
-export const RM = matchMedia('(prefers-reduced-motion: reduce)');
+const RMQ = matchMedia('(prefers-reduced-motion: reduce)');
+// reduced motion: the system setting, or the person's own choice under Appearance
+export const RM = { get matches() { return RMQ.matches || document.documentElement.classList.contains('rm'); }, addEventListener: (...a) => RMQ.addEventListener(...a), removeEventListener: (...a) => RMQ.removeEventListener(...a) };
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 let lastPT = 'mouse';
@@ -157,7 +159,7 @@ export const LG=(()=>{
   function track(el){if(seen.has(el))return;seen.add(el);el._lgB=sig(el);io.observe(el);ro.observe(el)}
   function scan(root){(root||document).querySelectorAll(SEL).forEach(el=>{if(!seen.has(el)){track(el);return}if(el._lgM)return;el._lgk=null;const r=el.getBoundingClientRect();if(r.width&&r.bottom>-200&&r.top<innerHeight+200)apply(el)})}
   new MutationObserver(ms=>{for(const mu of ms){const el=mu.target;if(!(el instanceof Element))continue;
-    if(el.matches(SEL)){const s=sig(el);if(seen.has(el)&&s===el._lgB)continue;el._lgB=s;track(el);if(!el._lgM){el._lgk=null;apply(el)}}
+    if(el.matches(SEL)){const s=sig(el),c=el.classList;if(seen.has(el)&&s===el._lgB&&(c.contains("lgx")||c.contains("lgs")||el._lgM))continue;el._lgB=s;track(el);if(!el._lgM){el._lgk=null;apply(el)}}
     else if(!el.classList.contains("lg-m")&&(el._lgk!==undefined||el._lgf))strip(el)}}).observe(document.body,{subtree:true,attributes:true,attributeFilter:["class"]});
   new MutationObserver(()=>setTimeout(()=>scan(),30)).observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
   /* new nodes (sheets, menus, pages) pick up glass as they mount */
@@ -459,6 +461,13 @@ export function menuMorph(menu, inner, src, fin, srcEl, o) {
     const p = P.x, q = p + 0.28 * p * (1 - p), w = Math.max(w0 * 0.7, w0 + (F.w - w0) * q), h = Math.max(h0 * 0.7, h0 + (F.h - h0) * q);
     /* the plate leaves its button as it grows and is back on it by the time it has shrunk: it never hangs off the control */
     const cx = sx + (mx - sx) * Math.min(1.06, p), cy = sy + (Y.x - sy) * ss(0, 0.3, p), L = cx - w / 2, T = cy - h / 2;
+    /* open and at rest it sits on whole pixels with no transform on its content, so text and icons are drawn sharp */
+    if (!closing && !P.on && !Y.on && p > 0.999) {
+      menu.style.width = Math.round(F.w) + 'px'; menu.style.height = Math.round(F.h) + 'px'; menu.style.transform = `translate(${Math.round(F.x)}px,${Math.round(F.y)}px)`;
+      menu.style.borderRadius = Math.min(F.h / 2, F.w / 2, F.r) + 'px'; menu.style.opacity = '1'; menu.style.setProperty('--mmp', '1'); inner.style.transform = 'none';
+      if (skin) skin.style.opacity = '0'; if (ghost) ghost.style.opacity = '0';
+      return;
+    }
     menu.style.width = w.toFixed(1) + 'px'; menu.style.height = h.toFixed(1) + 'px'; menu.style.transform = `translate(${L.toFixed(1)}px,${T.toFixed(1)}px)`;
     menu.style.borderRadius = Math.min(h / 2, w / 2, r0 + (F.r - r0) * clamp(q, 0, 1)).toFixed(1) + 'px';
     menu.style.opacity = shared ? '1' : clamp(p * 5, 0, 1).toFixed(3);

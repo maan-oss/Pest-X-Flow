@@ -128,7 +128,7 @@ export function InvoicesRoot() {
       detail={<><span class="tnum" style="font-weight:600;color:var(--label)">{money(s === 'Paid' ? invTotal(x) : invBalance(x))}</span><InvPill s={s} /></>} chevron={!bulk} onClick={() => (bulk ? toggle(x.id) : open('invoices', x.id))}
       swipe={[{ label: 'Email', icon: 'mail', c: 'var(--blue)', onClick: () => sendDoc('invoice', x) }, { label: 'PDF', icon: 'printer', c: 'var(--gray)', onClick: () => printDoc('invoice', x) }]} swipeLeft={s !== 'Paid' && can('invoices', 2) ? [{ label: 'Paid', icon: 'dollar', c: 'var(--green)', onClick: () => recordPayment(x) }] : null} menu={() => invMenu(x)} />; })}</div>
       : <Empty icon="receipt" title={all.length ? 'Nothing here' : 'No invoices yet'} message="Complete a job and invoice it in one tap." action={can('invoices', 2) && <Btn kind="filled" icon="plus" onClick={() => newInvoice()}>New invoice</Btn>} />}
-    <BulkBar count={bulk?.size || 0} onClear={() => setBulk(null)} actions={[{ label: 'Xero', icon: 'arrowUR', onClick: () => exportAcc('xero') }, { label: 'QuickBooks', icon: 'arrowUR', onClick: () => exportAcc('qbo') }, { label: 'Excel', icon: 'download', onClick: () => exportXLSX('Invoices', ICOLS, [...bulk].map((id) => get('invoices', id))) }]} />
+    <BulkBar count={bulk?.size || 0} active={!!bulk} onClear={() => setBulk(null)} actions={[{ label: 'Xero', icon: 'arrowUR', onClick: () => exportAcc('xero') }, { label: 'QuickBooks', icon: 'arrowUR', onClick: () => exportAcc('qbo') }, { label: 'Excel', icon: 'download', onClick: () => exportXLSX('Invoices', ICOLS, [...bulk].map((id) => get('invoices', id))) }]} />
   </Page>;
 }
 function invMenu(x) {

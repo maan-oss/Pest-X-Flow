@@ -3,7 +3,7 @@ import { go, push, open, NAV } from './nav.js';
 import { list, S } from './store.js';
 export function install(app = {}) {
   window.__dbg = {
-    go, push, open, NAV, S, ids: (c) => list(c).map((r) => r.id), setBiz: (b, t) => import('./store.js').then((x) => x.saveSettings({ business: { ...S.settings.business, ...b }, terms: { ...S.settings.terms, ...(t || {}) } })),
+    go, push, open, NAV, S, ids: (c) => list(c).map((r) => r.id), prefs: (p) => import('./store.js').then((x) => x.savePrefs(p)), setBiz: (b, t) => import('./store.js').then((x) => x.saveSettings({ business: { ...S.settings.business, ...b }, terms: { ...S.settings.terms, ...(t || {}) } })),
     async sheet(name, arg) {
       const m = {
         job: () => import('./views/jobs.jsx').then((x) => x.editJob(arg)),

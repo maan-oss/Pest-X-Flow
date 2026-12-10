@@ -37,7 +37,7 @@ export function CustomersRoot({ sel, layout }) {
   const selId = sel?.p?.id;
   const split = layout === 'desktop';
   const toggle = (id) => setBulk((b) => { const n = new Set(b); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  const bulkEl = <BulkBar count={bulk?.size || 0} onClear={() => setBulk(null)} actions={[
+  const bulkEl = <BulkBar count={bulk?.size || 0} active={!!bulk} onClear={() => setBulk(null)} actions={[
       { label: 'Email', icon: 'mail', onClick: () => { const to = [...bulk].map(recipientFor).filter(Boolean); composeEmail({ to: to[0], title: `Email ${plural(to.length, 'customer')}`, subject: '', body: '' }); } },
       { label: 'Tag', icon: 'tag', onClick: () => present(TagSheet, { ids: [...bulk] }) },
       { label: 'Export', icon: 'download', onClick: () => exportXLSX('Customers', CUST_COLS, [...bulk].map((id) => get('customers', id))) },
@@ -73,9 +73,10 @@ export function CustomersRoot({ sel, layout }) {
       { key: 'addr', label: 'Address', w: 'minmax(0,2fr)', render: (c) => <span class="ell dim">{c.address || '—'}</span> },
       { key: 'phone', label: 'Phone', w: '128px', render: (c) => <span class="tnum">{c.mobile || c.phone || <span class="dim">—</span>}</span> },
       { key: 'email', label: 'Email', w: 'minmax(0,1.5fr)', sort: (c) => (c.email || '~').toLowerCase(), render: (c) => <span class="ell dim">{c.email || '—'}</span> },
+      innerWidth >= 1500 && { key: 'source', label: 'Lead source', w: '150px', sort: (c) => (c.source || '~').toLowerCase(), render: (c) => <span class="ell dim">{c.source || '—'}</span> },
       { key: 'due', label: 'Next service', w: '132px', sort: (c) => nextDue[c.id] || '9999', render: (c) => { const d = nextDue[c.id]; return d ? (dayDiff(d) < 0 ? <Pill c="var(--red)">Overdue</Pill> : <span class="tnum">{fmtDay(d)}</span>) : <span class="dim">—</span>; } },
       { key: 'owing', label: 'Owing', w: '104px', align: 'r', sort: (c) => -(owing[c.id] || 0), render: (c) => (owing[c.id] > 0 ? <span class="tnum" style="color:var(--orange);font-weight:600">{money(owing[c.id], true)}</span> : <span class="dim">—</span>) },
-    ];
+    ].filter(Boolean);
     return <Page title="Customers" subtitle={rows.length === custs.length ? plural(custs.length, 'customer') : `${rows.length} of ${custs.length}`} actions={actions}>
       <div class="toolbar dt-bar"><Search value={q} onChange={setQ} placeholder={custs.length > 1 ? `Search ${plural(custs.length, 'customer')}` : 'Search customers'} /><Segmented options={SEG} value={seg} onChange={setSeg} /><Select value={type} onChange={setType} placeholder="All types" options={S.settings?.customerTypes || []} /></div>
       {rows.length ? <DataTable label="Customers" cols={cols} rows={rows} bulk={bulk} toggle={toggle} onRow={(c) => select('customer', { id: c.id })} menu={(c) => custMenu(c)} /> : <Empty icon="people" title={q ? 'No matches' : custs.length ? 'No customers here' : 'No customers yet'} message={!custs.length ? 'Add your first customer or import your list from Excel.' : 'Try a different search or filter.'} action={!custs.length && can('customers', 2) && <div class="row"><Btn kind="filled" icon="plus" onClick={() => editCustomer()}>New customer</Btn><Btn kind="gray" icon="importDoc" onClick={() => go('import')}>Import</Btn></div>} />}
@@ -129,32 +130,39 @@ export function CustomerDetail({ id, back, backLabel, embedded }) {
   const last = lastServiceOf(id), next = nextServiceOf(id);
   const phone = phoneFor(id), email = recipientFor(id);
   const tabs = [{ value: 'overview', label: 'Overview' }, { value: 'sites', label: 'Sites & assets', count: assets.length || null }, { value: 'jobs', label: 'Jobs', count: jobs.length || null }, can('quotes') || can('invoices') ? { value: 'money', label: 'Quotes & invoices' } : null, { value: 'docs', label: 'Files & forms' }, { value: 'history', label: 'Timeline' }].filter(Boolean);
+  const detailsEl = () => <Section title="Details" more={ed && <button class="link" onClick={() => editCustomer(id)}>Edit</button>}>
+          <div class="card pad"><KV rows={[['Email', c.email && <a href={`mailto:${c.email}`} onClick={(e) => { e.preventDefault(); composeEmail({ customerId: id, rc: 'customers', rid: id }); }}>{wrapEmail(c.email)}</a>], ['Mobile', c.mobile && <a href={telHref(c.mobile)}>{c.mobile}</a>], ['Phone', c.phone && <a href={telHref(c.phone)}>{c.phone}</a>], ['Billing address', c.address], ['ABN', c.abn], ['Source', c.source], ['Service interval', c.serviceIntervalMonths ? `Every ${c.serviceIntervalMonths} months` : null], ['Customer since', fmt(c.createdAt)]]} />
+            {c.notes && <p class="sub mt12" style="white-space:pre-wrap;border-top:.5px solid var(--sep);padding-top:12px">{c.notes}</p>}</div>
+        </Section>;
   return <Page title={c.name} back={embedded ? null : back} backLabel={backLabel} noLT actions={<>{ed && <Btn kind="plain" onClick={() => editCustomer(id)}>Edit</Btn>}<MenuButton items={() => custMenu(c)} />{embedded && <IconBtn icon="x" label="Close and show all customers" onClick={() => deselect()} />}</>}>
-    <div class="hero rise">
+    <div class="dwrap"><div class="dgrid">
+    <div class="d-head"><div class="hero rise">
       <Ico name={custIcon(c)} c={c.color || colorFor(c.name)} size="xl" />
       <div class="grow" style="min-width:0">
         <h1>{c.name}</h1>
         <div class="row wrap mt8" style="gap:6px"><Pill c="var(--blue)">{c.type || 'Customer'}</Pill>{c.status === 'Lead' && <Pill c="var(--orange)">Lead</Pill>}{(c.tags || []).map((t) => <Pill>{t}</Pill>)}{next && <Pill c={dayDiff(next) < 0 ? 'var(--red)' : dayDiff(next) < 31 ? 'var(--orange)' : 'var(--green)'} dot>{dayDiff(next) < 0 ? 'Service overdue' : `Service ${fmtDay(next)}`}</Pill>}</div>
       </div>
     </div>
+    </div>
+    <aside class="d-side">
     <div class="hero-actions rise" style="animation-delay:60ms">
       <button class="qa" disabled={!phone} onClick={() => startCall({ customerId: id })}><Icon name="phone" size={22} />Call</button>
       <button class="qa" disabled={!phone} onClick={() => composeSMS({ customerId: id, rc: 'customers', rid: id })}><Icon name="message" size={22} />Message</button>
       <button class="qa" disabled={!email} onClick={() => composeEmail({ customerId: id, rc: 'customers', rid: id })}><Icon name="mail" size={22} />Email</button>
       <button class="qa" disabled={!ed} onClick={(e) => openMenu(e, [can('jobs', 2) && { label: 'Job', icon: 'wrench', onClick: () => editJob(null, { customerId: id, siteId: sites[0]?.id }) }, can('quotes', 2) && { label: 'Quote', icon: 'quote', onClick: () => newQuote({ customerId: id, siteId: sites[0]?.id }) }, can('invoices', 2) && { label: 'Invoice', icon: 'receipt', onClick: () => newInvoice({ customerId: id }) }, { label: 'Task', icon: 'tasks', onClick: () => import('./tasks.jsx').then((m) => m.editTask(null, { customerId: id })) }, { label: 'Site', icon: 'pin', onClick: () => editSite(null, { customerId: id }) }, { label: 'Asset', icon: 'station', onClick: () => editAsset(null, { customerId: id, siteId: sites[0]?.id }) }, { label: 'Contact', icon: 'personPlus', onClick: () => editContact(null, { customerId: id }) }])}><Icon name="plusCircle" size={22} />New</button>
     </div>
+    <div class="d-wide rise" style="animation-delay:110ms">{detailsEl()}</div>
+    </aside>
+    <div class="d-body">
     <div class="seg-scroll" style="margin-top:6px"><Segmented options={tabs} value={tab} onChange={setTab} /></div>
-    <div key={tab} class={panelCls}>
+    <div key={tab} class={`${panelCls} ${tab === 'overview' ? 'cols' : ''}`}>
       {tab === 'overview' && <>
         <div class="grid g3 mt16 stg">
           <div class="card stat"><div class="sl"><Icon name="dollar" size={16} />Lifetime</div><div class="sv">{money(lifetime, true)}</div><div class="sd">{invoices.length} invoices</div></div>
           <div class="card stat"><div class="sl"><Icon name="receipt" size={16} />Owing</div><div class="sv" style={owing > 0 ? 'color:var(--orange)' : ''}>{money(owing, true)}</div><div class="sd">{invoices.filter((i) => invStatus(i) === 'Overdue').length} overdue</div></div>
           <div class="card stat span2-phone"><div class="sl"><Icon name="clock" size={16} />Last service</div><div class="sv" style="font-size:22px">{last ? fmtDay(last) : '—'}</div><div class="sd">{next ? `Next: ${fmt(next)}` : 'No service schedule'}</div></div>
         </div>
-        <Section title="Details" more={ed && <button class="link" onClick={() => editCustomer(id)}>Edit</button>}>
-          <div class="card pad"><KV rows={[['Email', c.email && <a href={`mailto:${c.email}`} onClick={(e) => { e.preventDefault(); composeEmail({ customerId: id, rc: 'customers', rid: id }); }}>{wrapEmail(c.email)}</a>], ['Mobile', c.mobile && <a href={telHref(c.mobile)}>{c.mobile}</a>], ['Phone', c.phone && <a href={telHref(c.phone)}>{c.phone}</a>], ['Billing address', c.address], ['ABN', c.abn], ['Source', c.source], ['Service interval', c.serviceIntervalMonths ? `Every ${c.serviceIntervalMonths} months` : null], ['Customer since', fmt(c.createdAt)]]} />
-            {c.notes && <p class="sub mt12" style="white-space:pre-wrap;border-top:.5px solid var(--sep);padding-top:12px">{c.notes}</p>}</div>
-        </Section>
+        <div class="d-narrow">{detailsEl()}</div>
         <Section title="Contacts" more={ed && <button class="link" onClick={() => editContact(null, { customerId: id })}>Add</button>}>
           {contacts.length ? <div class="list">{contacts.map((p) => <Row avatar={<Avatar name={p.name} />} title={<>{p.name}{p.primary && <span class="pill" style="margin-left:6px;--c:var(--blue)">Primary</span>}</>} sub={[p.role, p.email, p.mobile || p.phone].filter(Boolean).join(' · ')} onClick={() => ed && editContact(p.id)}
             detail={<span class="row" style="gap:2px">{(p.mobile || p.phone) && <IconBtn icon="phone" label={`Call ${p.name}`} onClick={(e) => { e.stopPropagation(); startCall({ customerId: id, to: p.mobile || p.phone, name: p.name }); }} />}{p.email && <IconBtn icon="mail" label={`Email ${p.name}`} onClick={(e) => { e.stopPropagation(); composeEmail({ to: p.email, customerId: id, rc: 'customers', rid: id }); }} />}</span>} />)}</div> : <div class="card pad muted sub">No extra contacts. The customer’s own details are used for calls and email.</div>}
@@ -192,6 +200,8 @@ export function CustomerDetail({ id, back, backLabel, embedded }) {
       </>}
       {tab === 'history' && <Section title="Timeline">{ed && <NoteBox cu={id} c="customers" i={id} />}<div class="card pad"><Timeline cu={id} /></div></Section>}
     </div>
+    </div>
+    </div></div>
   </Page>;
 }
 
