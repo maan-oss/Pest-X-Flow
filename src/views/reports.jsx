@@ -147,7 +147,7 @@ export function ReportView({ rk, back, backLabel }) {
     </div>
     <Section title={`${plural(rows.length, 'row')}`}>
       {rows.length ? <div class="tbl-wrap" style="max-height:70vh"><table class="tbl"><thead><tr>{cols.map((c, i) => <th class={`sortable ${c.r ? 'r' : ''}`} onClick={() => setSort(sort?.i === i ? { i, dir: -sort.dir } : { i, dir: c.r ? -1 : 1 })} aria-sort={sort?.i === i ? (sort.dir > 0 ? 'ascending' : 'descending') : undefined}>{c.label}{sort?.i === i && <Icon name={sort.dir > 0 ? 'chevU' : 'chevD'} size={11} sw={2.6} style="margin-left:3px;vertical-align:-1px" />}</th>)}</tr></thead>
-        <tbody>{rows.slice(0, 500).map((x) => <tr style="cursor:default">{cols.map((c) => { const v = c.get(x); return <td class={c.r || /^(status|date|job|number|due|issued|paid|stage|invoiced|created|expires|expiry|sent|value|total|amount|qty|hours)$/i.test(c.label) ? 'nw' : 'wide'}>{c.f ? c.f(v) : v ?? ''}</td>; })}</tr>)}</tbody></table></div> : <Empty icon="chart" title="No data for this period" />}
+        <tbody>{rows.slice(0, 500).map((x) => <tr style="cursor:default">{cols.map((c) => { const v = c.get(x); return <td class={c.r || /^(status|date|job|number|due|issued|paid|stage|invoiced|created|expires|expiry|sent|value|total|amount|qty|hours)$/i.test(c.label) ? 'nw' : 'wide'}>{c.f ? c.f(v) : v ?? ''}</td>; })}</tr>)}</tbody>{rows.length > 1 && cols.some((c) => c.r && rows.some((x) => typeof c.get(x) === 'number')) && <tfoot><tr>{cols.map((c, i) => { const nums = c.r ? rows.map((x) => c.get(x)).filter((v) => typeof v === 'number') : []; const isPct = /%|rate|days|age/i.test(c.label); return <td class={c.r ? 'nw' : 'wide'}>{i === 0 ? `Total · ${plural(rows.length, 'row')}` : nums.length && !isPct ? (c.f ? c.f(round2(nums.reduce((a, b) => a + b, 0))) : round2(nums.reduce((a, b) => a + b, 0)).toLocaleString()) : ''}</td>; })}</tr></tfoot>}</table></div> : <Empty icon="chart" title="No data for this period" />}
     </Section>
   </Page>;
 }
@@ -155,7 +155,8 @@ async function buildFile(def, R, fmt_) {
   const res = def.run(R);
   const columns = res.columns.map((c) => ({ label: c.label, get: (x) => { const v = c.get(x); return fmt_ === 'pdf' && c.f ? c.f(v) : v; }, r: c.r }));
   const name = `${def.title} — ${R.label}`;
-  if (fmt_ === 'pdf') return { filename: `${name}.pdf`, blob: tablePdf({ title: def.title, subtitle: R.label, kpis: res.kpis.slice(0, 4), columns, rows: res.rows }) };
+  const totals = res.columns.map((c) => { const nums = c.r ? res.rows.map((x) => c.get(x)).filter((v) => typeof v === 'number') : []; if (!nums.length || /%|rate|days|age/i.test(c.label)) return ''; const t = round2(nums.reduce((a, b) => a + b, 0)); return c.f ? c.f(t) : t.toLocaleString(); });
+  if (fmt_ === 'pdf') return { filename: `${name}.pdf`, blob: tablePdf({ title: def.title, subtitle: R.label, kpis: res.kpis.slice(0, 4), columns, rows: res.rows, totals }) };
   if (fmt_ === 'xlsx') return { filename: `${name}.xlsx`, blob: await xlsxBlob([{ sheet: def.title, columns, rows: res.rows }]) };
   return { filename: `${name}.csv`, blob: new Blob([toCSV(res.rows, columns)], { type: 'text/csv' }) };
 }

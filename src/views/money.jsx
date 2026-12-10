@@ -1,5 +1,5 @@
 import { h, Fragment } from 'preact';
-import { useState, useMemo, useEffect, useRef } from 'preact/hooks';
+import { useState, useMemo, useEffect, useRef, useLayoutEffect } from 'preact/hooks';
 import { S, useStore, list, get, save, remove, restore, can, nextNumber, logEvent } from '../store.js';
 import { open, push, registerOpener, pop } from '../nav.js';
 import { Icon , APP_ICON } from '../icons.jsx';
@@ -9,7 +9,7 @@ import { AreaChart, Donut, BarChart, Ticker, Spark } from '../charts.jsx';
 import { money, compact, fmt, fmtDay, match, dayDiff, by, isoDay, addDays, sum, round2, totals, uid, monthKey, addMonths, groupBy, debounce, startOfMonth } from '../util.js';
 import { invStatus, invBalance, invTotal, invPaid, quoteTotal } from '../automation.js';
 import { composeEmail, fill, ctxFor, composeSMS } from '../comms.jsx';
-import { financialPdf, saveFile, payLink, exportXLSX, xeroInvoicesCSV, qboInvoicesCSV, xeroBillsCSV } from '../files.js';
+import { financialPdf, docModel, docTone, sharePdf, saveFile, payLink, exportXLSX, xeroInvoicesCSV, qboInvoicesCSV, xeroBillsCSV } from '../files.js';
 import { pick } from './common.jsx';
 import { editJob } from './jobs.jsx';
 
@@ -178,17 +178,23 @@ export function DocEditor({ id, view, back, backLabel }) {
   const primary = kind === 'quote'
     ? (rec.status === 'Draft' ? { l: 'Send quote', i: 'send', f: () => sendDoc('quote', rec) } : rec.status === 'Sent' ? { l: 'Mark accepted', i: 'checkCircle', f: () => save('quotes', { id, status: 'Accepted', acceptedAt: new Date().toISOString() }) } : rec.status === 'Accepted' ? { l: 'Click to job', i: 'wrench', f: () => quoteToJob(rec) } : null)
     : (rec.status === 'Draft' ? { l: 'Send invoice', i: 'send', f: () => sendDoc('invoice', rec) } : s !== 'Paid' && s !== 'Void' ? { l: 'Record payment', i: 'dollar', f: () => recordPayment(rec) } : null);
-  return <Page title={rec.number} back={back} backLabel={backLabel} noLT actions={<><span class="c1 muted hide-phone" style="margin-right:4px">{saved ? (st.sync === 'saving' ? 'Saving…' : 'Saved') : 'Editing…'}</span><IconBtn icon="printer" label="Download PDF" onClick={() => { flush.flush?.(latest.current); printDoc(kind, get(C, id)); }} /><IconBtn icon="mail" label="Email" onClick={() => { flush.flush?.(latest.current); sendDoc(kind, get(C, id)); }} /><MenuButton items={() => (kind === 'quote' ? quoteMenu(rec) : invMenu(rec))} /></>}>
+  return <Page title={rec.number} back={back} backLabel={backLabel} noLT actions={<><span class="c1 muted hide-phone" style="margin-right:4px">{saved ? (st.sync === 'saving' ? 'Saving…' : 'Saved') : 'Editing…'}</span><MenuButton items={() => (kind === 'quote' ? quoteMenu(rec) : invMenu(rec))} /></>}>
     <div class="row wrap rise" style="gap:12px;align-items:flex-end">
       <div class="grow"><div class="c1 muted" style="font-weight:600">{kind === 'quote' ? 'QUOTE' : 'TAX INVOICE'} · {rec.number}</div><h1 class="t1 mt8" style="margin-top:2px">{c?.name || 'Customer'}</h1><div class="row wrap mt8" style="gap:6px">{kind === 'quote' ? <QuotePill s={s} /> : <InvPill s={s} />}<span class="t2 tnum" style="margin-left:6px">{money(t.total)}</span>{paid > 0 && s !== 'Paid' && <span class="sub muted">· {money(invBalance(rec))} owing</span>}</div></div>
       {primary && ed && <Btn kind="filled" size="lg" icon={primary.i} onClick={() => { flush.flush?.(latest.current); return primary.f(); }}>{primary.l}</Btn>}
     </div>
     <div class="row wrap mt16" style="gap:6px">{c && <ELink c="customers" id={c.id} />}{rec.jobId && <ELink c="jobs" id={rec.jobId} />}{rec.quoteId && <ELink c="quotes" id={rec.quoteId} />}{rec.dealId && <ELink c="deals" id={rec.dealId} />}{kind === 'quote' && list('invoices').filter((i) => i.quoteId === id).map((i) => <ELink c="invoices" id={i.id} />)}{rec.xeroAt && <Pill c="var(--teal)">Exported to Xero {fmt(rec.xeroAt, 'd')}</Pill>}</div>
+    <div class="hero-actions rise mt16" style="animation-delay:60ms">
+      <button class="qa" onClick={() => { flush.flush?.(latest.current); sendDoc(kind, get(C, id)); }}><Icon name="mail" size={22} />Email</button>
+      <button class="qa" onClick={() => { flush.flush?.(latest.current); printDoc(kind, get(C, id)); }}><Icon name="download" size={22} />PDF</button>
+      <button class="qa" onClick={async () => { flush.flush?.(latest.current); try { await sharePdf(`${kind === 'quote' ? 'Quote' : 'Invoice'} ${rec.number}.pdf`, financialPdf({ kind, rec: get(C, id) })); } catch (e) { toastError(e); } }}><Icon name="share" size={22} />Share</button>
+      <button class="qa" onClick={(e) => openMenu(e, kind === 'quote' ? quoteMenu(rec) : invMenu(rec))}><Icon name="more" size={22} />More</button>
+    </div>
     <div class="mt16"><Segmented options={[{ value: 'edit', label: 'Edit' }, { value: 'preview', label: 'Preview' }]} value={mode} onChange={setMode} /></div>
-    {mode === 'preview' ? <div class="doc-preview mt16 fade-in"><Preview kind={kind} d={d} /></div> : <div class="fade-in">
+    {mode === 'preview' ? <div class="mt16 fade-in"><Preview kind={kind} d={d} /></div> : <div class="fade-in">
       <Section title="Details"><div class="card pad"><div class="form-grid">
         <Field label="Customer"><PickField c="customers" value={d.customerId} onChange={(x) => upd({ customerId: x, siteId: list('sites').find((y) => y.customerId === x)?.id || null })} disabled={!ed} /></Field>
-        <Field label="Site"><Select value={d.siteId} onChange={(x) => upd({ siteId: x })} options={sites.map((x) => ({ value: x.id, label: x.name }))} placeholder="None" disabled={!ed} /></Field>
+        <Field label="Service address" hint={get('sites', d.siteId)?.address || (sites.length ? '' : 'Add a site to the customer to show where the work is')}><Select value={d.siteId} onChange={(x) => upd({ siteId: x })} options={sites.map((x) => ({ value: x.id, label: `${x.name}${x.address ? ' · ' + x.address : ''}` }))} placeholder="None" disabled={!ed} /></Field>
         <Field label="Title" class="span2"><Input value={d.title} onChange={(x) => upd({ title: x })} placeholder="e.g. Termite inspection" disabled={!ed} /></Field>
         <Field label="Issue date"><Input type="date" value={isoDay(d.issueDate)} onChange={(x) => x && upd({ issueDate: new Date(x + 'T09:00').toISOString() })} disabled={!ed} /></Field>
         {kind === 'quote' ? <Field label="Valid until"><Input type="date" value={isoDay(d.expiryDate)} onChange={(x) => x && upd({ expiryDate: new Date(x + 'T17:00').toISOString() })} disabled={!ed} /></Field> : <Field label="Due date"><Input type="date" value={isoDay(d.dueDate)} onChange={(x) => x && upd({ dueDate: new Date(x + 'T17:00').toISOString() })} disabled={!ed} /></Field>}
@@ -221,17 +227,43 @@ export function DocEditor({ id, view, back, backLabel }) {
     </div>}
   </Page>;
 }
+// The document as the customer gets it: laid out at A4 width and scaled to fit the screen, so a phone shows the same page
+function Paper({ children }) {
+  const ref = useRef(), inner = useRef(); const [k, setK] = useState(1), [hh, setHh] = useState(0);
+  useLayoutEffect(() => {
+    const m = () => { const w = ref.current?.clientWidth || 0; if (!w) return; const kk = Math.min(1, w / 720); setK(kk); setHh((inner.current?.offsetHeight || 0) * kk); };
+    m(); const ro = new ResizeObserver(m); ro.observe(ref.current); ro.observe(inner.current); return () => ro.disconnect();
+  }, []);
+  return <div class="paper-wrap" ref={ref} style={hh ? `height:${hh}px` : ''}><div class="paper" ref={inner} style={`transform:scale(${k})`}>{children}</div></div>;
+}
 function Preview({ kind, d }) {
-  const b = S.settings?.business || {}, c = get('customers', d.customerId) || {}, t = totals(d.items, d.discount, TAX());
-  return <div style="font-family:var(--font)">
-    <div class="row" style="justify-content:space-between;align-items:flex-start"><div class="row gap12">{APP_ICON(36)}<div><div style="font-weight:700;font-size:17px">{b.name}</div><div style="color:#6e6e73;font-size:11px">{[b.abn && `ABN ${b.abn}`, b.licence && `Lic. ${b.licence}`].filter(Boolean).join(' · ')}</div></div></div><div class="tr"><div style="font-weight:700;font-size:26px;letter-spacing:-.02em">{kind === 'quote' ? 'Quote' : 'Tax Invoice'}</div><div style="color:#6e6e73">{d.number}</div></div></div>
-    <div class="row mt24" style="justify-content:space-between;align-items:flex-start;gap:24px"><div><div style="font-size:10px;font-weight:700;color:#6e6e73;letter-spacing:.06em">{kind === 'quote' ? 'PREPARED FOR' : 'BILL TO'}</div><div style="font-weight:600;margin-top:4px">{c.name}</div><div style="color:#6e6e73">{c.address}</div><div style="color:#6e6e73">{c.email}</div></div><div class="kv" style="font-size:12.5px"><dt style="color:#6e6e73">Issued</dt><dd>{fmt(d.issueDate)}</dd><dt style="color:#6e6e73">{kind === 'quote' ? 'Valid until' : 'Due'}</dt><dd>{fmt(kind === 'quote' ? d.expiryDate : d.dueDate)}</dd></div></div>
-    {d.title && <div style="font-weight:600;font-size:15px;margin-top:24px">{d.title}</div>}
-    <table style="width:100%;border-collapse:collapse;margin-top:14px;font-size:12.5px"><thead><tr style="background:#f5f5f7;color:#6e6e73;font-size:10.5px;text-align:left"><th style="padding:8px">DESCRIPTION</th><th style="padding:8px;text-align:right">QTY</th><th style="padding:8px;text-align:right">PRICE</th><th style="padding:8px;text-align:right">AMOUNT</th></tr></thead>
-      <tbody>{d.items.map((i) => <tr style="border-bottom:1px solid #e5e5ea"><td style="padding:8px">{i.desc}</td><td style="padding:8px;text-align:right" class="tnum">{i.qty}</td><td style="padding:8px;text-align:right" class="tnum">{money(i.price)}</td><td style="padding:8px;text-align:right" class="tnum">{money(round2(i.qty * i.price))}</td></tr>)}</tbody></table>
-    <div class="totals mt16" style="color:#1d1d1f"><span style="color:#6e6e73">Subtotal</span><span class="tr">{money(t.sub)}</span>{t.disc > 0 && <><span style="color:#6e6e73">Discount</span><span class="tr">−{money(t.disc)}</span></>}<span style="color:#6e6e73">GST</span><span class="tr">{money(t.tax)}</span><span class="big">Total</span><span class="big tr">{money(t.total)}</span></div>
-    {(d.notes || d.terms || S.settings?.terms?.[kind === 'quote' ? 'quoteTerms' : 'invoiceTerms']) && <div style="margin-top:24px;color:#6e6e73;font-size:11.5px;white-space:pre-wrap">{d.notes && <p style="margin-bottom:8px;color:#1d1d1f">{d.notes}</p>}{d.terms || S.settings?.terms?.[kind === 'quote' ? 'quoteTerms' : 'invoiceTerms']}</div>}
-  </div>;
+  const m = docModel(kind, d), tn = docTone(m.band.tone), rgb = (a) => `rgb(${a.join(',')})`;
+  return <Paper>
+    <div class="pp-head"><div class="pp-biz">{APP_ICON(34)}<div><div class="pp-name">{m.biz.name}</div>{m.biz.lines.map((l) => <div class="pp-mut">{l}</div>)}{!m.biz.lines.length && <div class="pp-warn">Add your address, phone and ABN under Settings → Business details</div>}</div></div><div class="pp-title"><b>{m.title}</b><span>{m.number}</span></div></div>
+    <div class="pp-band" style={`background:${rgb(tn.fill)}`}><div><div class="pp-cap" style={`color:${rgb(tn.ink)}`}>{m.band.label}</div><div class="pp-amt">{m.band.amount}</div></div><div class="pp-band-r"><span class="pp-tag" style={`background:${rgb(tn.ink)}`}>{m.band.tag}</span>{m.band.sub && <span style={`color:${rgb(tn.ink)}`}>{m.band.sub}</span>}</div></div>
+    <div class="pp-cols">
+      <div><div class="pp-cap">{kind === 'quote' ? 'Prepared for' : 'Bill to'}</div>{m.billTo.map((l, i) => <div class={i ? 'pp-l' : 'pp-l b'}>{l}</div>)}</div>
+      <div>{m.service.length > 0 && <><div class="pp-cap">Service address</div>{m.service.map((l, i) => <div class={i ? 'pp-l' : 'pp-l b'}>{l}</div>)}</>}</div>
+      <div><div class="pp-cap">Details</div>{m.meta.map(([k, v]) => <div class="pp-kv"><span>{k}</span><b>{v}</b></div>)}</div>
+    </div>
+    {m.heading && <div class="pp-h">{m.heading}</div>}
+    <table class="pp-t"><thead><tr><th>Description</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">{m.tx.name}</th><th class="r">Amount</th></tr></thead>
+      <tbody>{m.items.map((i) => <tr><td>{i.desc}</td><td class="r">{i.qty}</td><td class="r">{i.price}</td><td class="r mut">{i.tax}</td><td class="r">{i.amount}</td></tr>)}{!m.items.length && <tr><td colSpan={5} class="mut">No line items yet</td></tr>}</tbody></table>
+    <div class="pp-sum"><div>{m.pays.length > 0 && kind !== 'quote' && <><div class="pp-cap">Payments received</div>{m.pays.map((p) => <div class="pp-kv"><span>{p.date} · {p.method}{p.ref ? ` · ${p.ref}` : ''}</span><b>{p.amount}</b></div>)}</>}</div>
+      <div class="pp-tot">{m.rows.map(([k, v, b]) => <div class={`pp-kv ${b ? 'big' : ''}`}><span>{k}</span><b>{v}</b></div>)}</div></div>
+    {m.pay && <div class="pp-pay"><div class="pp-pay-h">How to pay</div>
+      {m.pay.bank && <div class="pp-kv l"><span>Bank transfer</span><b>{m.pay.bank}</b></div>}
+      <div class="pp-kv l"><span>Payment reference</span><b>{m.pay.ref}</b></div>
+      {m.pay.link && <div class="pp-kv l"><span>Card</span><b style="color:#0071e3">Pay securely online</b></div>}
+      {!m.pay.bank && !m.pay.link && m.pay.phone && <div class="pp-kv l"><span>By phone</span><b>Call {m.pay.phone} to pay by card</b></div>}
+      {m.pay.due && <div class="pp-kv l"><span>Please pay by</span><b>{m.pay.due}</b></div>}
+      {!m.pay.bank && !m.pay.link && <div class="pp-warn" style="margin-top:6px">Add bank details or a card payment link under Settings → Quotes, invoices &amp; tax so customers know how to pay</div>}
+    </div>}
+    {m.notes && <div class="pp-par"><div class="pp-cap">Notes</div><p style="color:#1d1d1f">{m.notes}</p></div>}
+    {m.terms && <div class="pp-par"><div class="pp-cap">Terms</div><p>{m.terms}</p></div>}
+    {kind === 'quote' && <div class="pp-acc"><b>Acceptance</b><p>I accept quote {m.number} for {m.band.amount} and the terms above.</p><div class="pp-sign"><span>Signature and name</span><span>Date</span></div></div>}
+    <div class="pp-foot"><span>{m.foot}</span><span>Page 1</span></div>
+  </Paper>;
 }
 
 // ---------- Income & expenditure ----------
@@ -257,7 +289,7 @@ export function MoneyRoot() {
       <div class="card stat"><div class="sl"><Icon name="doc" size={16} />GST to pay</div><div class="sv"><Ticker value={gstIn - gstOut} format={compact} /></div><div class="sd">BAS estimate</div></div>
     </div>
     <div class="grid g3 mt16">
-      <div class="card pad span2"><div class="row mb16"><div class="head grow">Income vs expenses</div><div class="legend"><span><i style="--c:var(--green)" />Income</span><span><i style="--c:var(--orange)" />Expenses</span></div></div>{range === 1 ? <BarChart data={[{ label: 'Income', v: inc, c: 'var(--green)' }, { label: 'Expenses', v: exp, c: 'var(--orange)' }]} format={compact} height={220} /> : <AreaChart data={series} series={[{ key: 'income', name: 'Income', c: 'var(--green)' }, { key: 'expenses', name: 'Expenses', c: 'var(--orange)' }]} height={230} />}</div>
+      <div class="card pad span2"><div class="row mb16"><div class="head grow">Income vs expenses</div></div>{range === 1 ? <BarChart data={[{ label: 'Income', v: inc, c: 'var(--green)' }, { label: 'Expenses', v: exp, c: 'var(--orange)' }]} format={compact} height={220} /> : <AreaChart data={series} series={[{ key: 'income', name: 'Income', c: 'var(--green)' }, { key: 'expenses', name: 'Expenses', c: 'var(--orange)' }]} height={230} />}</div>
       <div class="card pad"><div class="head mb16">Spending by category</div>{cats.length ? <Donut data={cats.slice(0, 6)} size={150} sw={20} label="Spent" /> : <div class="muted sub">No expenses in this period.</div>}</div>
     </div>
     <Section title="Expenses & purchases"><div class="toolbar"><Search value={q} onChange={setQ} placeholder="Search suppliers, categories, POs" /><Segmented options={[{ value: 'all', label: 'All' }, { value: 'expense', label: 'Expenses' }, { value: 'purchase', label: 'Purchases' }, { value: 'unpaid', label: 'Unpaid bills' }]} value={seg} onChange={setSeg} /></div>

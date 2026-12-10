@@ -123,8 +123,8 @@ function Insights({ p, deals }) {
   const srcs = {}; for (const d of deals) { const k = d.source || 'Unknown'; srcs[k] = (srcs[k] || 0) + d.value; }
   const lostR = {}; for (const d of deals.filter((d) => stageOf(d)?.lost)) { const k = d.lostReason || 'Unknown'; lostR[k] = (lostR[k] || 0) + 1; }
   return <div class="grid g2 fade-in">
-    <div class="card pad"><div class="head mb16">Value by stage</div><HBars data={stageData} /></div>
-    <div class="card pad"><div class="head mb16">Won vs new pipeline</div><BarChart data={trend} series={[{ key: 'created', c: 'var(--fill)', name: 'New' }, { key: 'won', c: 'var(--green)', name: 'Won' }]} format={compact} height={200} /></div>
+    <div class="card pad"><div class="head mb16">Value by stage</div><HBars data={stageData} share={false} /></div>
+    <div class="card pad"><div class="head mb16">Won vs new pipeline</div><BarChart data={trend} series={[{ key: 'created', c: 'color-mix(in srgb,var(--accent) 35%,var(--bg2))', name: 'New' }, { key: 'won', c: 'var(--green)', name: 'Won' }]} format={compact} height={200} per="month" /></div>
     <div class="card pad"><div class="head mb16">By lead source</div><HBars data={Object.entries(srcs).map(([k, v]) => ({ label: k, v, c: 'var(--indigo)' })).sort(by((d) => d.v, -1))} /></div>
     <div class="card pad"><div class="head mb16">Lost reasons</div>{Object.keys(lostR).length ? <HBars data={Object.entries(lostR).map(([k, v]) => ({ label: k, v, c: 'var(--red)' }))} format={(v) => String(v)} /> : <div class="muted sub">No lost deals.</div>}</div>
   </div>;

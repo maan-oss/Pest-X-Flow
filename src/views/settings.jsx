@@ -5,6 +5,7 @@ import { S, useStore, list, get, save, saveSettings, savePrefs, can, COLS, trash
 import { push, go } from '../nav.js';
 import { Icon, ICON_CHOICES, APP_ICON } from '../icons.jsx';
 import { Page, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, NumInput, Slider, Segmented, Row, Pill, Empty, Ico, Section, FRow, Toggle, present, toast, toastError, confirmBox, Swatches, IconGrid, Drop, openMenu, MenuButton } from '../ui.jsx';
+import { AddressField } from '../controls.jsx';
 import { fmt, rel, uid, hashPin, isEmail, safeUrl, isoDay, sanitize, parseCSV, round2, addMonths, by, match } from '../util.js';
 import { saveFile, xlsxBlob } from '../files.js';
 import { gmailReady } from '../comms.jsx';
@@ -41,7 +42,8 @@ function PrefBusiness(p) {
     <Section footer="Shown on quotes, invoices, receipts and emails."><div class="list">
       <TF label="Trading name" value={b.name} onChange={(v) => set({ name: v })} /><TF label="Legal name" value={b.legalName} onChange={(v) => set({ legalName: v })} /><TF label="ABN" value={b.abn} onChange={(v) => set({ abn: v })} /><TF label="Contractor licence" value={b.licence} onChange={(v) => set({ licence: v })} />
     </div></Section>
-    <Section title="Contact"><div class="list"><TF label="Email" type="email" value={b.email} onChange={(v) => (!v || isEmail(v) ? set({ email: v }) : toast('Check the email', { icon: 'warn', color: 'var(--orange)' }))} /><TF label="Phone" type="tel" value={b.phone} onChange={(v) => set({ phone: v })} /><TF label="Website" value={b.website} onChange={(v) => set({ website: v })} /><TF label="Address" value={b.address} onChange={(v) => set({ address: v })} /></div></Section>
+    <Section title="Contact"><div class="list"><TF label="Email" type="email" value={b.email} onChange={(v) => (!v || isEmail(v) ? set({ email: v }) : toast('Check the email', { icon: 'warn', color: 'var(--orange)' }))} /><TF label="Phone" type="tel" value={b.phone} onChange={(v) => set({ phone: v })} /><TF label="Website" value={b.website} onChange={(v) => set({ website: v })} /></div></Section>
+    <Section title="Business address" footer="Printed in full on every quote, invoice, receipt and report."><div class="card pad"><AddressField value={b.address} onChange={(v) => set({ address: v })} disabled={!admin()} /></div></Section>
   </Sub>;
 }
 function SliderRow({ label, value, onChange, min, max, step, unit }) {

@@ -1847,3 +1847,68 @@ html.lg-refract[data-theme=dark] .palette.lg-r{background-color:rgba(38,38,42,.9
 .splash-t .wordmark{font-size:26px}
 .chart-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:var(--label3);font-size:14px;line-height:1.35;padding:0 24px;border-radius:14px;background:var(--fill4,rgba(120,120,128,.06))}
 .chart-empty span{max-width:260px;color:var(--label2)}
+/* ---- charts carry their own figures: a summary table under the plot, values on bars, shares in legends ---- */
+.chart-box{display:flex;flex-direction:column;gap:12px;min-width:0}
+.chart-box.fill{flex:1;min-height:0}
+.ch-info{display:grid;grid-template-columns:minmax(0,1.15fr) repeat(2,minmax(0,.9fr)) minmax(0,1.25fr);column-gap:10px;row-gap:0;padding-top:10px;border-top:.5px solid var(--sep);font-size:13px}
+.ch-row{display:contents}
+.ch-row>*{padding:5px 0;min-width:0;display:flex;align-items:baseline;gap:6px;font-variant-numeric:tabular-nums}
+.ch-row>*:not(:first-child){justify-content:flex-end;text-align:right}
+.ch-hd>*{font-size:11px;font-weight:600;color:var(--label3);padding:0 0 2px}
+.ch-n{color:var(--label2);font-weight:500;align-items:center!important}
+.ch-n i{width:10px;height:10px;border-radius:3px;background:var(--c);flex:none}
+.ch-n i.dash{height:3px;border-radius:2px;background:repeating-linear-gradient(90deg,var(--c) 0 4px,transparent 4px 6px)}
+.ch-row b{font-weight:600;color:var(--label)}
+.ch-pk{flex-direction:column;align-items:flex-end!important;gap:0!important}
+.ch-pk em{font-style:normal;font-size:11px;color:var(--label3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.chart .bar-v{font-size:10.5px;font-weight:600;fill:var(--label2);font-variant-numeric:tabular-nums}
+.hb-pct{min-width:34px;text-align:right}
+/* ---- addresses are always shown in full: they wrap, they are never cut with an ellipsis ---- */
+.addr,.lt2.addr{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.3}
+.row-addr{display:flex;align-items:flex-start;gap:4px;margin-top:2px;color:var(--label2);white-space:normal;line-height:1.3}
+.row-addr svg,.ag-addr svg{flex:none;margin-top:2px;color:var(--label3)}
+.ag-addr{display:flex;align-items:flex-start;gap:4px;font-size:13px;color:var(--label2);line-height:1.3;overflow-wrap:anywhere}
+.addr-f{display:flex;flex-direction:column;gap:8px}
+.addr-r{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(86px,.8fr) minmax(0,1fr);gap:8px}
+.addr-r>*{min-width:0}
+.addr-miss{color:var(--orange)!important}
+.kv dd{overflow-wrap:anywhere}
+/* ---- quote / invoice preview: the real page at A4 width, scaled to the screen ---- */
+.paper-wrap{position:relative;width:100%;overflow:hidden;border-radius:14px;box-shadow:var(--shadow-m);background:#fff}
+.paper{width:720px;transform-origin:0 0;background:#fff;color:#1d1d1f;padding:44px 46px 30px;font:400 13px/1.45 var(--font);color-scheme:light;font-variant-numeric:tabular-nums}
+.paper .sb-logo{flex:none;box-shadow:none}
+.pp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;padding-bottom:18px;border-bottom:1px solid #e5e5ea}
+.pp-biz{display:flex;gap:12px;align-items:flex-start;min-width:0}
+.pp-name{font:700 18px/1.2 var(--font-d);letter-spacing:-.02em;margin-bottom:3px}
+.pp-mut{color:#6e6e73;font-size:11.5px;line-height:1.45}
+.pp-warn{color:#b06000;font-size:11.5px;max-width:300px}
+.pp-title{text-align:right;flex:none}.pp-title b{display:block;font:700 30px/1.1 var(--font-d);letter-spacing:-.03em}.pp-title span{color:#6e6e73;font-size:13px}
+.pp-band{display:flex;justify-content:space-between;align-items:center;gap:16px;border-radius:12px;padding:14px 18px;margin-top:20px}
+.pp-cap{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6e6e73;margin-bottom:5px}
+.pp-amt{font:700 25px/1.1 var(--font-d);letter-spacing:-.03em}
+.pp-band-r{display:flex;flex-direction:column;align-items:flex-end;gap:7px;font-size:12.5px;text-align:right}
+.pp-tag{color:#fff;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:3px 10px;border-radius:999px}
+.pp-cols{display:grid;grid-template-columns:1.15fr 1fr 1.05fr;gap:22px;margin-top:24px}
+.pp-l{color:#3c3c43;overflow-wrap:anywhere}.pp-l.b{font-weight:600;color:#1d1d1f}
+.pp-kv{display:flex;justify-content:space-between;gap:14px;padding:1.5px 0}.pp-kv span{color:#6e6e73}.pp-kv b{font-weight:500;text-align:right}
+.pp-kv.l{justify-content:flex-start}.pp-kv.l span{width:140px;flex:none}.pp-kv.l b{text-align:left}
+.pp-h{font:600 16px/1.3 var(--font-d);letter-spacing:-.015em;margin-top:26px}
+.pp-t{width:100%;border-collapse:collapse;margin-top:12px}
+.pp-t th{background:#f5f5f7;color:#6e6e73;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;text-align:left;padding:8px 10px}
+.pp-t th:first-child{border-radius:6px 0 0 6px}.pp-t th:last-child{border-radius:0 6px 6px 0}
+.pp-t td{padding:10px;border-bottom:1px solid #e5e5ea;vertical-align:top}
+.pp-t .r{text-align:right;white-space:nowrap}.pp-t .mut{color:#6e6e73}
+.pp-sum{display:grid;grid-template-columns:1fr 280px;gap:40px;margin-top:16px;align-items:start}
+.pp-tot .pp-kv{padding:3px 0}.pp-tot .big{font-size:16px;padding-top:7px}.pp-tot .big span{color:#1d1d1f;font-weight:700}.pp-tot .big b{font-weight:700}
+.pp-pay{background:#f5f5f7;border-radius:12px;padding:14px 18px;margin-top:22px}.pp-pay-h{font-weight:700;margin-bottom:6px}
+.pp-par{margin-top:20px}.pp-par p{color:#3c3c43;font-size:12px;white-space:pre-wrap;margin:0}
+.pp-acc{margin-top:22px}.pp-acc p{color:#3c3c43;font-size:12px;margin:3px 0 0}
+.pp-sign{display:grid;grid-template-columns:1fr 200px;gap:60px;margin-top:44px}.pp-sign span{border-top:1px solid #c7c7cc;padding-top:6px;color:#6e6e73;font-size:11px}
+.pp-foot{display:flex;justify-content:space-between;gap:16px;margin-top:34px;padding-top:12px;border-top:1px solid #e5e5ea;color:#8e8e93;font-size:10.5px}
+@media (max-width:767px){.form-grid{grid-template-columns:minmax(0,1fr)}}
+.form-grid>*,.field{min-width:0}
+.pbtn>span:first-child,.pbtn .ellip{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-info{align-items:start}
+.tbl tfoot td{position:sticky;bottom:0;background:var(--bg2);font-weight:700;border-top:.5px solid var(--sep2);border-bottom:0;padding:11px 12px;font-variant-numeric:tabular-nums}
+.tbl tfoot td.nw{text-align:right}.tbl tfoot td:first-child{text-align:left;color:var(--label2);font-weight:600}
+.paper-wrap{max-width:720px;margin-left:auto;margin-right:auto}

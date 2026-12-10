@@ -41,91 +41,145 @@ export function markPNG() {
   } catch { MARK = null; }
   return MARK;
 }
+// the PDF's built-in fonts carry Latin-1 only: spell out the few symbols technicians actually type
+const pdfSafe = (t) => String(t ?? '').replace(/MΩ/g, ' MOhm').replace(/kΩ/g, ' kOhm').replace(/Ω/g, ' Ohm').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/→/g, '->').replace(/[✓✔]/g, '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/−/g, '-').replace(/[^\S\n] {2,}/g, '  ');
 function header(doc, title, number, W, M) {
   const b = biz();
   const mk = markPNG(); if (mk) doc.addImage(mk, 'PNG', M, M, 26, 26); else { doc.setFillColor(0, 113, 227); doc.roundedRect(M, M, 26, 26, 6, 6, 'F'); }
   doc.setTextColor(...INK); doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(b.name || 'Your business', M + 36, M + 12);
+  // the title is sized to the room left beside the business details, so the two never run into each other
+  const bl = [b.address, [b.phone, b.email, b.website].filter(Boolean).join('  ·  '), [b.abn && `ABN ${b.abn}`, b.licence && `Licence ${b.licence}`].filter(Boolean).join('  ·  ')].filter(Boolean).map(pdfSafe);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); const bizW = Math.max(doc.getTextWidth(pdfSafe(b.name || 'Your business')) * 1.9, ...bl.map((l) => doc.getTextWidth(l))) + 36;
+  const room = W - 2 * M - bizW - 24; let fs = 24; doc.setFont('helvetica', 'bold'); doc.setFontSize(fs); while (fs > 13 && doc.getTextWidth(pdfSafe(title)) > room) { fs -= 1; doc.setFontSize(fs); }
+  doc.setTextColor(...INK); doc.text(pdfSafe(title), W - M, M + 16, { align: 'right' });
+  if (number) { doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(...MUTED); doc.text(pdfSafe(number), W - M, M + 30, { align: 'right' }); }
+  // the business in full, one fact per line: address, how to reach it, registration
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...MUTED);
-  const sub = [b.abn && `ABN ${b.abn}`, b.licence && `Licence ${b.licence}`].filter(Boolean).join('  ·  ');
-  doc.text(sub || ' ', M + 36, M + 24);
-  doc.setTextColor(...INK); doc.setFont('helvetica', 'bold'); doc.setFontSize(24); doc.text(title, W - M, M + 16, { align: 'right' });
-  if (number) { doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(...MUTED); doc.text(number, W - M, M + 30, { align: 'right' }); }
-  doc.setFontSize(8.5); doc.setTextColor(...MUTED);
-  const contact = [b.phone, b.email, b.website].filter(Boolean).join('  ·  ');
-  if (contact) doc.text(contact, M + 36, M + 35);
-  if (b.address) doc.text(b.address, M + 36, M + 46);
+  [b.address, [b.phone, b.email, b.website].filter(Boolean).join('  ·  '), [b.abn && `ABN ${b.abn}`, b.licence && `Licence ${b.licence}`].filter(Boolean).join('  ·  ')].filter(Boolean).forEach((l, i) => doc.text(pdfSafe(l), M + 36, M + 24 + i * 11));
   doc.setDrawColor(...LINE); doc.setLineWidth(0.6); doc.line(M, M + 60, W - M, M + 60);
   return M + 84;
 }
-function footer(doc, W, H, M) {
+function footer(doc, W, H, M, line) {
   const pages = doc.getNumberOfPages();
-  for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFontSize(8); doc.setTextColor(...MUTED); doc.text(`${biz().name || ''}`, M, H - 24); doc.text(`Page ${i} of ${pages}`, W - M, H - 24, { align: 'right' }); }
+  for (let i = 1; i <= pages; i++) { doc.setPage(i); doc.setFont('helvetica', 'normal'); doc.setDrawColor(...LINE); doc.setLineWidth(0.6); doc.line(M, H - 38, W - M, H - 38); doc.setFontSize(8); doc.setTextColor(...MUTED); doc.text(pdfSafe(line || [biz().name, biz().abn && `ABN ${biz().abn}`, biz().phone, biz().email].filter(Boolean).join('  ·  ')), M, H - 24); doc.text(`Page ${i} of ${pages}`, W - M, H - 24, { align: 'right' }); }
 }
 function ensure(doc, y, need, H, M, W, redraw) { if (y + need > H - 60) { doc.addPage(); y = M + 10; redraw?.(y); return M + 30; } return y; }
 
-export function financialPdf({ kind, rec }) {
-  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
-  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 48;
-  const c = get('customers', rec.customerId) || {};
-  const site = get('sites', rec.siteId);
+// ---------- quotes, invoices and receipts: one model, drawn the same on screen and on paper ----------
+const TONES = { green: { fill: [232, 247, 236], ink: [27, 122, 52] }, orange: { fill: [255, 243, 224], ink: [176, 96, 0] }, red: { fill: [253, 233, 235], ink: [196, 22, 28] }, blue: { fill: [232, 241, 253], ink: [0, 96, 204] }, gray: { fill: [242, 242, 247], ink: [99, 99, 102] } };
+export const docTone = (t) => TONES[t] || TONES.gray;
+const dayGap = (d) => Math.round((new Date(new Date(d).toDateString()) - new Date(new Date().toDateString())) / 864e5);
+export function docModel(kind, rec) {
+  const st = S.settings || {}, b = st.business || {}, c = get('customers', rec.customerId) || {}, site = get('sites', rec.siteId);
   const contact = list('contacts').find((x) => x.customerId === c.id && x.primary) || null;
-  const tx = S.settings?.tax || { name: 'GST', rate: 10 };
+  const tx = st.tax || { name: 'GST', rate: 10 };
   const t = totals(rec.items, rec.discount, tx.rate);
-  const paid = round2((rec.payments || []).reduce((s, p) => s + (Number(p.amount) || 0), 0));
-  let y = header(doc, kind === 'quote' ? 'Quote' : kind === 'receipt' ? 'Receipt' : 'Tax Invoice', rec.number, W, M);
-  // parties
-  doc.setFontSize(8); doc.setTextColor(...MUTED); doc.setFont('helvetica', 'bold'); doc.text(kind === 'quote' ? 'PREPARED FOR' : 'BILL TO', M, y);
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(10.5); doc.setTextColor(...INK);
-  const toLines = [c.name, contact?.name && contact.name !== c.name ? `Attn: ${contact.name}` : null, c.address, c.email, c.phone || c.mobile].filter(Boolean);
-  toLines.forEach((l, i) => doc.text(String(l), M, y + 16 + i * 14));
-  const meta = kind === 'quote'
-    ? [['Date', fmt(rec.issueDate)], ['Valid until', fmt(rec.expiryDate)], site && ['Site', site.name]]
-    : kind === 'receipt' ? [['Invoice', rec.number], ['Paid', fmt((rec.payments || []).at(-1)?.date)], ['Amount', money(paid)]]
-      : [['Issued', fmt(rec.issueDate)], ['Due', fmt(rec.dueDate)], site && ['Site', site.name], rec.reference && ['Reference', rec.reference]];
-  meta.filter(Boolean).forEach(([k, v], i) => { doc.setFontSize(8.5); doc.setTextColor(...MUTED); doc.text(k, W - M - 150, y + 16 + i * 15); doc.setTextColor(...INK); doc.setFontSize(10); doc.text(String(v || '—'), W - M, y + 16 + i * 15, { align: 'right' }); });
-  y += Math.max(toLines.length, meta.length) * 15 + 34;
-  if (rec.title) { doc.setFont('helvetica', 'bold'); doc.setFontSize(12); doc.setTextColor(...INK); doc.text(doc.splitTextToSize(rec.title, W - 2 * M), M, y); y += 22; doc.setFont('helvetica', 'normal'); }
+  const pays = (rec.payments || []).map((p) => ({ date: fmt(p.date), method: p.method || 'Payment', ref: p.ref || '', amount: money(p.amount) }));
+  const paid = round2((rec.payments || []).reduce((a, p) => a + (Number(p.amount) || 0), 0)), balance = round2(t.total - paid);
+  const job = get('jobs', rec.jobId), quote = kind !== 'quote' ? get('quotes', rec.quoteId) : null;
+  const title = kind === 'quote' ? 'Quote' : kind === 'receipt' ? 'Receipt' : 'Tax Invoice';
+  // the band under the header: the one number that matters, and where it stands
+  let band;
+  if (kind === 'quote') {
+    const g = rec.expiryDate ? dayGap(rec.expiryDate) : null, s0 = rec.status || 'Draft';
+    const tone = s0 === 'Accepted' ? 'green' : s0 === 'Declined' ? 'red' : s0 === 'Expired' || (g != null && g < 0 && s0 !== 'Accepted') ? 'orange' : 'blue';
+    band = { label: 'Quote total', amount: money(t.total), tag: s0 === 'Accepted' ? 'Accepted' : s0 === 'Declined' ? 'Declined' : g != null && g < 0 ? 'Expired' : s0 === 'Draft' ? 'Draft' : 'Awaiting acceptance', tone,
+      sub: rec.expiryDate ? (g < 0 ? `Expired ${fmt(rec.expiryDate)}` : `Valid until ${fmt(rec.expiryDate)}${g <= 14 ? ` · ${g === 0 ? 'last day' : `${g} day${g === 1 ? '' : 's'} left`}` : ''}`) : '' };
+  } else if (kind === 'receipt' || (t.total > 0 && balance <= 0)) {
+    band = { label: kind === 'receipt' ? 'Payment received' : 'Paid in full', amount: money(paid), tag: 'Paid', tone: 'green', sub: pays.length ? `Last payment ${pays.at(-1).date} · ${pays.at(-1).method}` : '' };
+  } else {
+    const g = rec.dueDate ? dayGap(rec.dueDate) : null, draft = rec.status === 'Draft', vd = rec.status === 'Void';
+    band = { label: paid > 0 ? 'Balance due' : 'Amount due', amount: money(balance), tone: vd ? 'gray' : g != null && g < 0 && !draft ? 'red' : paid > 0 ? 'orange' : 'blue',
+      tag: vd ? 'Void' : draft ? 'Draft' : g != null && g < 0 ? 'Overdue' : paid > 0 ? 'Part paid' : 'Due',
+      sub: rec.dueDate ? (g < 0 && !draft && !vd ? `Was due ${fmt(rec.dueDate)} · ${-g} day${g === -1 ? '' : 's'} overdue` : `Due ${fmt(rec.dueDate)}${g >= 0 && g <= 14 ? ` · ${g === 0 ? 'today' : `in ${g} day${g === 1 ? '' : 's'}`}` : ''}`) : '' };
+  }
+  const meta = [
+    [kind === 'quote' ? 'Quote no.' : 'Invoice no.', rec.number],
+    [kind === 'quote' ? 'Date' : 'Issued', fmt(rec.issueDate)],
+    kind === 'quote' ? ['Valid until', fmt(rec.expiryDate)] : ['Due', fmt(rec.dueDate)],
+    rec.reference && ['Reference / PO', rec.reference],
+    job && ['Job', job.number],
+    quote && ['Quote', quote.number],
+    kind === 'invoice' && st.terms?.invoiceDueDays ? ['Payment terms', `${st.terms.invoiceDueDays} days`] : null,
+  ].filter((x) => x && x[1]);
+  return {
+    kind, title, number: rec.number, heading: rec.title || '', band, meta, tx,
+    biz: { name: b.name || 'Your business', lines: [b.address, [b.phone, b.email].filter(Boolean).join('  ·  '), b.website, [b.abn && `ABN ${b.abn}`, b.licence && `Licence ${b.licence}`].filter(Boolean).join('  ·  ')].filter(Boolean) },
+    billTo: [c.name || 'Customer', contact?.name && contact.name !== c.name ? `Attn: ${contact.name}` : null, c.address, c.email, c.mobile || c.phone, c.abn && `ABN ${c.abn}`].filter(Boolean),
+    service: site ? [site.name, site.address || null, site.contactName && `Contact: ${site.contactName}${site.contactPhone ? ` · ${site.contactPhone}` : ''}`].filter(Boolean) : c.address ? ['Same as billing address'] : [],
+    items: (rec.items || []).map((it) => ({ desc: String(it.desc || ''), qty: `${it.qty ?? ''}${it.unit && it.unit !== 'ea' ? ` ${it.unit}` : ''}`, price: money(it.price), tax: it.tax === false ? 'Free' : `${tx.rate}%`, amount: money(round2((Number(it.qty) || 0) * (Number(it.price) || 0))) })),
+    rows: [['Subtotal', money(t.sub)], t.disc ? ['Discount', '−' + money(t.disc)] : null, [`${tx.name} (${tx.rate}%)`, money(t.tax)], ['Total (AUD)', money(t.total), 'b'], kind !== 'quote' && paid ? ['Paid', '−' + money(paid)] : null, kind !== 'quote' && paid ? ['Balance due', money(Math.max(0, balance)), 'b'] : null].filter(Boolean),
+    pays, paid, balance, total: t.total,
+    pay: kind === 'invoice' && balance > 0 && rec.status !== 'Void' ? { bank: st.terms?.bank || '', link: payLink(rec) || st.payments?.stripeLink || '', ref: rec.number, phone: b.phone || '', due: fmt(rec.dueDate) } : null,
+    notes: rec.notes || '', terms: kind === 'quote' ? (rec.terms || st.terms?.quoteTerms || '') : kind === 'invoice' ? (rec.terms || st.terms?.invoiceTerms || '') : '',
+    foot: [b.name, b.abn && `ABN ${b.abn}`, b.phone, b.email].filter(Boolean).join('  ·  '),
+  };
+}
+export function financialPdf({ kind, rec }) {
+  const m = docModel(kind, rec);
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' });
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 46, CW = W - 2 * M;
+  const T = (t) => pdfSafe(t);
+  let y = header(doc, m.title, m.number, W, M);
+  // band
+  const tn = docTone(m.band.tone);
+  doc.setFillColor(...tn.fill); doc.roundedRect(M, y - 16, CW, 50, 10, 10, 'F');
+  doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(...tn.ink); doc.text(m.band.label.toUpperCase(), M + 16, y);
+  doc.setFontSize(19); doc.setTextColor(...INK); doc.text(m.band.amount, M + 16, y + 22);
+  doc.setFontSize(8); const tw = doc.getTextWidth(m.band.tag.toUpperCase()) + 16;
+  doc.setFillColor(...tn.ink); doc.roundedRect(W - M - 16 - tw, y - 7, tw, 16, 8, 8, 'F'); doc.setTextColor(255, 255, 255); doc.text(m.band.tag.toUpperCase(), W - M - 16 - tw / 2, y + 4, { align: 'center' });
+  if (m.band.sub) { doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(...tn.ink); doc.text(T(m.band.sub), W - M - 16, y + 23, { align: 'right' }); }
+  y += 60;
+  // parties and details, three columns
+  const cw = [CW * 0.36, CW * 0.31, CW * 0.33], cx = [M, M + cw[0], M + cw[0] + cw[1]];
+  const cap = (t, x) => { doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(...MUTED); doc.text(t, x, y); };
+  const block = (lines, x, w) => { let yy = y + 15; lines.forEach((l, i) => { doc.setFont('helvetica', i === 0 ? 'bold' : 'normal'); doc.setFontSize(10); doc.setTextColor(...(i === 0 ? INK : [60, 60, 67])); const ls = doc.splitTextToSize(T(l), w - 14); doc.text(ls, x, yy); yy += ls.length * 13; }); return yy; };
+  cap(m.kind === 'quote' ? 'PREPARED FOR' : 'BILL TO', cx[0]); const y1 = block(m.billTo, cx[0], cw[0]);
+  let y2 = y; if (m.service.length) { cap('SERVICE ADDRESS', cx[1]); y2 = block(m.service, cx[1], cw[1]); }
+  cap('DETAILS', cx[2]); let y3 = y + 15;
+  m.meta.forEach(([k, v]) => { doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...MUTED); doc.text(k, cx[2], y3); doc.setFontSize(10); doc.setTextColor(...INK); doc.text(T(v), W - M, y3, { align: 'right' }); y3 += 14.5; });
+  y = Math.max(y1, y2, y3) + 16;
+  if (m.heading) { doc.setFont('helvetica', 'bold'); doc.setFontSize(12.5); doc.setTextColor(...INK); const hl = doc.splitTextToSize(T(m.heading), CW); doc.text(hl, M, y); y += hl.length * 15 + 8; }
   // items
-  const cols = [M, W - M - 250, W - M - 175, W - M - 90, W - M];
-  const head = (yy) => { doc.setFillColor(...FILL); doc.roundedRect(M - 8, yy - 13, W - 2 * M + 16, 22, 5, 5, 'F'); doc.setFontSize(8.5); doc.setTextColor(...MUTED); doc.setFont('helvetica', 'bold'); doc.text('DESCRIPTION', cols[0], yy + 1); doc.text('QTY', cols[1] + 30, yy + 1, { align: 'right' }); doc.text('UNIT PRICE', cols[3] - 6, yy + 1, { align: 'right' }); doc.text(tx.name, cols[3] + 22, yy + 1, { align: 'right' }); doc.text('AMOUNT', cols[4], yy + 1, { align: 'right' }); doc.setFont('helvetica', 'normal'); };
-  if (kind !== 'receipt') {
-    head(y); y += 24;
-    for (const it of rec.items || []) {
-      const lines = doc.splitTextToSize(String(it.desc || ''), cols[1] - M - 20);
-      y = ensure(doc, y, lines.length * 13 + 12, H, M, W, (yy) => head(yy));
-      doc.setFontSize(10); doc.setTextColor(...INK); doc.text(lines, cols[0], y);
-      doc.text(String(it.qty ?? ''), cols[1] + 30, y, { align: 'right' });
-      doc.text(money(it.price), cols[3] - 6, y, { align: 'right' });
-      doc.setTextColor(...MUTED); doc.text(it.tax === false ? '—' : `${tx.rate}%`, cols[3] + 22, y, { align: 'right' });
-      doc.setTextColor(...INK); doc.text(money(round2(it.qty * it.price)), cols[4], y, { align: 'right' });
-      y += lines.length * 13 + 8; doc.setDrawColor(...LINE); doc.line(M, y - 4, W - M, y - 4); y += 6;
-    }
+  const X = { qty: W - M - 205, price: W - M - 118, tax: W - M - 74, amt: W - M }, dw = X.qty - 52 - M;
+  const head = (yy) => { doc.setFillColor(...FILL); doc.roundedRect(M - 8, yy - 13, CW + 16, 22, 5, 5, 'F'); doc.setFontSize(7.5); doc.setTextColor(...MUTED); doc.setFont('helvetica', 'bold'); doc.text('DESCRIPTION', M, yy + 1); doc.text('QTY', X.qty, yy + 1, { align: 'right' }); doc.text('UNIT PRICE', X.price, yy + 1, { align: 'right' }); doc.text(m.tx.name.toUpperCase(), X.tax, yy + 1, { align: 'right' }); doc.text('AMOUNT', X.amt, yy + 1, { align: 'right' }); doc.setFont('helvetica', 'normal'); };
+  head(y); y += 25;
+  if (!m.items.length) { doc.setFontSize(10); doc.setTextColor(...MUTED); doc.text('No line items yet', M, y); y += 20; }
+  for (const it of m.items) {
+    const lines = doc.splitTextToSize(T(it.desc), dw);
+    y = ensure(doc, y, lines.length * 13 + 12, H, M, W, (yy) => head(yy));
+    doc.setFontSize(10); doc.setTextColor(...INK); doc.text(lines, M, y);
+    doc.text(it.qty, X.qty, y, { align: 'right' }); doc.text(it.price, X.price, y, { align: 'right' });
+    doc.setTextColor(...MUTED); doc.text(it.tax, X.tax, y, { align: 'right' });
+    doc.setTextColor(...INK); doc.text(it.amount, X.amt, y, { align: 'right' });
+    y += lines.length * 13 + 7; doc.setDrawColor(...LINE); doc.setLineWidth(0.6); doc.line(M, y - 4, W - M, y - 4); y += 7;
   }
-  // totals
-  y = ensure(doc, y, 120, H, M, W);
-  const rows = kind === 'receipt' ? [['Invoice total', money(t.total)], ['Paid to date', money(paid)], ['Balance', money(round2(t.total - paid)), true]]
-    : [['Subtotal', money(t.sub)], t.disc ? ['Discount', '−' + money(t.disc)] : null, [`${tx.name} (${tx.rate}%)`, money(t.tax)], ['Total (AUD)', money(t.total), true], kind === 'invoice' && paid ? ['Paid', '−' + money(paid)] : null, kind === 'invoice' && paid ? ['Balance due', money(round2(t.total - paid)), true] : null].filter(Boolean);
-  y += 6;
-  rows.forEach(([k, v, b]) => { doc.setFont('helvetica', b ? 'bold' : 'normal'); doc.setFontSize(b ? 12 : 10); doc.setTextColor(...(b ? INK : MUTED)); doc.text(k, W - M - 200, y); doc.setTextColor(...INK); doc.text(v, W - M, y, { align: 'right' }); y += b ? 20 : 16; });
-  if (kind === 'receipt' || (kind === 'invoice' && paid >= t.total && t.total > 0)) { doc.setDrawColor(52, 199, 89); doc.setTextColor(52, 199, 89); doc.setLineWidth(1.5); doc.roundedRect(M, y - 52, 90, 30, 8, 8, 'S'); doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.text('PAID', M + 45, y - 32, { align: 'center' }); doc.setLineWidth(0.6); }
-  doc.setFont('helvetica', 'normal');
-  // payment / terms
-  y += 14;
-  const st = S.settings || {};
-  if (kind === 'invoice' && paid < t.total) {
-    y = ensure(doc, y, 90, H, M, W);
-    doc.setFillColor(...FILL); doc.roundedRect(M - 8, y - 4, W - 2 * M + 16, 64, 8, 8, 'F');
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(...INK); doc.text('How to pay', M + 4, y + 14);
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(...MUTED);
-    doc.text(st.terms?.bank ? `Bank transfer: ${st.terms.bank} · Reference ${rec.number}` : `Reference ${rec.number}`, M + 4, y + 30);
-    if (st.payments?.stripeLink) { doc.setTextColor(...ACC); doc.textWithLink('Pay securely by card online', M + 4, y + 46, { url: payLink(rec) || st.payments.stripeLink }); }
-    y += 84;
+  // totals on the right, payments received on the left
+  y = ensure(doc, y, 30 + m.rows.length * 18, H, M, W); y += 6;
+  let yl = y;
+  if (m.pays.length && m.kind !== 'quote') {
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(...MUTED); doc.text('PAYMENTS RECEIVED', M, yl); yl += 14;
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5);
+    for (const p of m.pays) { doc.setTextColor(60, 60, 67); doc.text(T(`${p.date}  ·  ${p.method}${p.ref ? `  ·  ${p.ref}` : ''}`), M, yl); doc.setTextColor(...INK); doc.text(p.amount, M + 215, yl, { align: 'right' }); yl += 14; }
   }
-  const terms = kind === 'quote' ? (rec.terms || st.terms?.quoteTerms) : kind === 'invoice' ? (rec.terms || st.terms?.invoiceTerms) : '';
-  if (rec.notes) { y = ensure(doc, y, 40, H, M, W); doc.setFontSize(9); doc.setTextColor(...MUTED); doc.setFont('helvetica', 'bold'); doc.text('NOTES', M, y); doc.setFont('helvetica', 'normal'); doc.setTextColor(...INK); const l = doc.splitTextToSize(rec.notes, W - 2 * M); doc.text(l, M, y + 14); y += l.length * 12 + 26; }
-  if (terms) { y = ensure(doc, y, 40, H, M, W); doc.setFontSize(9); doc.setTextColor(...MUTED); doc.setFont('helvetica', 'bold'); doc.text('TERMS', M, y); doc.setFont('helvetica', 'normal'); const l = doc.splitTextToSize(terms, W - 2 * M); doc.text(l, M, y + 14); y += l.length * 12 + 20; }
-  if (kind === 'quote') { y = ensure(doc, y, 60, H, M, W); doc.setDrawColor(...LINE); doc.line(M, y + 30, M + 200, y + 30); doc.line(W - M - 140, y + 30, W - M, y + 30); doc.setFontSize(8.5); doc.setTextColor(...MUTED); doc.text('Accepted by (signature & name)', M, y + 44); doc.text('Date', W - M - 140, y + 44); }
-  footer(doc, W, H, M);
+  m.rows.forEach(([k, v, bold]) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(bold ? 12 : 10); doc.setTextColor(...(bold ? INK : MUTED)); doc.text(T(k), W - M - 200, y); doc.setTextColor(...INK); doc.text(T(v), W - M, y, { align: 'right' }); y += bold ? 21 : 16; });
+  y = Math.max(y, yl) + 14; doc.setFont('helvetica', 'normal');
+  // how to pay
+  if (m.pay) {
+    const rows = [m.pay.bank && ['Bank transfer', m.pay.bank], ['Payment reference', m.pay.ref], m.pay.link && ['Card', 'Pay securely online', m.pay.link], !m.pay.bank && !m.pay.link && m.pay.phone && ['By phone', `Call ${m.pay.phone} to pay by card`], m.pay.due && ['Please pay by', m.pay.due]].filter(Boolean);
+    const lw = CW - 150, hgt = 30 + rows.reduce((a, r) => a + doc.splitTextToSize(T(r[1]), lw).length * 13 + 3, 0);
+    y = ensure(doc, y, hgt + 20, H, M, W);
+    doc.setFillColor(...FILL); doc.roundedRect(M - 8, y - 6, CW + 16, hgt, 9, 9, 'F');
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...INK); doc.text('How to pay', M + 6, y + 12);
+    let yy = y + 30;
+    for (const [k, v, url] of rows) { doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...MUTED); doc.text(k, M + 6, yy); doc.setFontSize(10); const ls = doc.splitTextToSize(T(v), lw); if (url) { doc.setTextColor(...ACC); doc.textWithLink(ls[0], M + 126, yy, { url }); } else { doc.setTextColor(...INK); doc.text(ls, M + 126, yy); } yy += ls.length * 13 + 3; }
+    y += hgt + 16;
+  }
+  const para = (capt, txt, ink) => { const l = doc.splitTextToSize(T(txt), CW); y = ensure(doc, y, Math.min(l.length, 6) * 12 + 26, H, M, W); doc.setFontSize(7.5); doc.setTextColor(...MUTED); doc.setFont('helvetica', 'bold'); doc.text(capt, M, y); doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(...ink); for (const ln of l) { y += 12.5; y = ensure(doc, y, 14, H, M, W); doc.text(ln, M, y); } y += 22; };
+  if (m.notes) para('NOTES', m.notes, INK);
+  if (m.terms) para('TERMS', m.terms, [60, 60, 67]);
+  if (m.kind === 'quote') { y = ensure(doc, y, 70, H, M, W); doc.setFont('helvetica', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...INK); doc.text('Acceptance', M, y + 4); doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(60, 60, 67); doc.text(T(`I accept quote ${m.number} for ${m.band.amount} and the terms above.`), M, y + 19); doc.setDrawColor(...LINE); doc.line(M, y + 58, M + 220, y + 58); doc.line(W - M - 150, y + 58, W - M, y + 58); doc.setFontSize(8.5); doc.setTextColor(...MUTED); doc.text('Signature and name', M, y + 71); doc.text('Date', W - M - 150, y + 71); }
+  footer(doc, W, H, M, m.foot);
   return doc.output('blob');
 }
 export function payLink(inv) {
@@ -159,19 +213,32 @@ export async function formPdf(sub) {
   return doc.output('blob');
 }
 
-export function tablePdf({ title, subtitle, kpis = [], columns, rows }) {
+export function tablePdf({ title, subtitle, kpis = [], columns, rows, totals }) {
   const doc = new jsPDF({ unit: 'pt', format: 'a4', orientation: columns.length > 5 ? 'landscape' : 'portrait' });
-  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 40;
+  const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 40, CW = W - 2 * M;
   let y = header(doc, title, subtitle, W, M);
-  if (kpis.length) { const bw = (W - 2 * M - (kpis.length - 1) * 10) / kpis.length; kpis.forEach(([k, v], i) => { const x = M + i * (bw + 10); doc.setFillColor(...FILL); doc.roundedRect(x, y - 10, bw, 46, 8, 8, 'F'); doc.setFontSize(8); doc.setTextColor(...MUTED); doc.text(String(k).toUpperCase(), x + 10, y + 4); doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(...INK); doc.text(String(v), x + 10, y + 24); doc.setFont('helvetica', 'normal'); }); y += 60; }
-  const cw = (W - 2 * M) / columns.length;
-  const head = (yy) => { doc.setFillColor(...FILL); doc.rect(M, yy - 12, W - 2 * M, 20, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.setTextColor(...MUTED); columns.forEach((c, i) => doc.text(String(c.label).toUpperCase(), c.r ? M + (i + 1) * cw - 6 : M + i * cw + 6, yy + 1, { align: c.r ? 'right' : 'left' })); doc.setFont('helvetica', 'normal'); };
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...MUTED); doc.text(pdfSafe(`${rows.length} row${rows.length === 1 ? '' : 's'}  ·  Prepared ${fmt(new Date())}`), M, y - 8); y += 12;
+  if (kpis.length) { const bw = (CW - (kpis.length - 1) * 10) / kpis.length; kpis.forEach(([k, v], i) => { const x = M + i * (bw + 10); doc.setFillColor(...FILL); doc.roundedRect(x, y - 10, bw, 46, 8, 8, 'F'); doc.setFontSize(8); doc.setTextColor(...MUTED); doc.text(pdfSafe(String(k).toUpperCase()), x + 10, y + 4); doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(...INK); doc.text(pdfSafe(v), x + 10, y + 24); doc.setFont('helvetica', 'normal'); }); y += 60; }
+  // column widths follow what is in them (within limits), so names and addresses get room and print in full
+  const cell = (c, r) => pdfSafe(c.get ? c.get(r) : r[c.key]);
+  const need = columns.map((c) => Math.min(42, Math.max(String(c.label).length + 2, ...rows.slice(0, 200).map((r) => Math.min(42, cell(c, r).length))) ) + 3);
+  const tot = need.reduce((a2, b2) => a2 + b2, 0), cw = need.map((n) => (n / tot) * CW), cx = cw.map((_, i) => M + cw.slice(0, i).reduce((a2, b2) => a2 + b2, 0));
+  const at = (c, i) => (c.r ? cx[i] + cw[i] - 6 : cx[i] + 6);
+  const head = (yy) => { doc.setFillColor(...FILL); doc.roundedRect(M, yy - 12, CW, 20, 4, 4, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(7.5); doc.setTextColor(...MUTED); columns.forEach((c, i) => doc.text(pdfSafe(String(c.label).toUpperCase()), at(c, i), yy + 1, { align: c.r ? 'right' : 'left' })); doc.setFont('helvetica', 'normal'); };
   head(y); y += 22;
+  if (!rows.length) { doc.setFontSize(10); doc.setTextColor(...MUTED); doc.text('Nothing in this period.', M + 6, y + 4); y += 20; }
   for (const r of rows.slice(0, 2000)) {
-    y = ensure(doc, y, 18, H, M, W, (yy) => head(yy));
+    doc.setFontSize(8.5);
+    const cells = columns.map((c, i) => doc.splitTextToSize(cell(c, r), cw[i] - 10)), n = Math.max(1, ...cells.map((l) => l.length));
+    y = ensure(doc, y, n * 11 + 9, H, M, W, (yy) => head(yy));
     doc.setFontSize(8.5); doc.setTextColor(...INK);
-    columns.forEach((c, i) => { const v = c.get ? c.get(r) : r[c.key]; const s = doc.splitTextToSize(String(v ?? ''), cw - 10)[0] || ''; doc.text(s, c.r ? M + (i + 1) * cw - 6 : M + i * cw + 6, y, { align: c.r ? 'right' : 'left' }); });
-    doc.setDrawColor(...LINE); doc.line(M, y + 6, W - M, y + 6); y += 18;
+    columns.forEach((c, i) => doc.text(cells[i], at(c, i), y, { align: c.r ? 'right' : 'left' }));
+    y += (n - 1) * 11; doc.setDrawColor(...LINE); doc.setLineWidth(0.5); doc.line(M, y + 6, W - M, y + 6); y += 18;
+  }
+  if (totals && rows.length > 1) {
+    y = ensure(doc, y, 26, H, M, W); doc.setFillColor(...FILL); doc.roundedRect(M, y - 12, CW, 22, 4, 4, 'F'); doc.setFont('helvetica', 'bold'); doc.setFontSize(9); doc.setTextColor(...INK);
+    columns.forEach((c, i) => { const v = i === 0 ? 'Total' : totals[i]; if (v != null && v !== '') doc.text(pdfSafe(v), at(c, i), y + 2, { align: c.r ? 'right' : 'left' }); });
+    doc.setFont('helvetica', 'normal');
   }
   footer(doc, W, H, M);
   return doc.output('blob');
@@ -246,8 +313,6 @@ async function imageData(ref, max = 1400) {
     return { data: c.toDataURL('image/jpeg', 0.84), w, h };
   } catch { return null; }
 }
-// the PDF's built-in fonts carry Latin-1 only: spell out the few symbols technicians actually type
-const pdfSafe = (t) => String(t ?? '').replace(/MΩ/g, ' MOhm').replace(/kΩ/g, ' kOhm').replace(/Ω/g, ' Ohm').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/→/g, '->').replace(/[✓✔]/g, '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/  +/g, ' ');
 export async function jobReportPdf(j0) {
   const j = { ...j0, title: pdfSafe(j0.title), description: j0.description && pdfSafe(j0.description), checklist: (j0.checklist || []).map((x) => ({ ...x, text: pdfSafe(x.text) })), attachments: (j0.attachments || []).map((f) => ({ ...f, caption: f.caption && pdfSafe(f.caption) })) };
   const rp0 = j0.report || {}, rp = { ...rp0, work: rp0.work && pdfSafe(rp0.work), findings: rp0.findings && pdfSafe(rp0.findings), recommendations: rp0.recommendations && pdfSafe(rp0.recommendations) };
@@ -269,7 +334,7 @@ export async function jobReportPdf(j0) {
   const tl = doc.splitTextToSize(j.title || 'Job', CW); doc.text(tl, M, y + 4); y += tl.length * 20 + 10;
   const hrs = (j.time || []).reduce((a, x) => a + (+x.hours || 0), 0);
   const facts = [
-    ['CUSTOMER', c.name || '—'], ['SITE', site?.address || c.address || '—'],
+    ['CUSTOMER', [c.name || '—', c.mobile || c.phone, c.email].filter(Boolean).join('\n')], ['SITE ADDRESS', [site?.name && site.name !== 'Home' ? site.name : null, site?.address || c.address || '—'].filter(Boolean).join('\n')],
     ['DATE OF WORK', j.start ? `${fmt(j.start, 'W')}` : '—'], ['TECHNICIAN', tech ? tech.name : '—'],
     ['JOB TYPE', j.type || '—'], ['TIME ON SITE', hrs ? `${hrs % 1 ? hrs.toFixed(1) : hrs} hour${hrs === 1 ? '' : 's'}` : (j.start && j.end ? `${fmtTime(j.start)} – ${fmtTime(j.end)}` : '—')],
   ];

@@ -109,10 +109,10 @@ function Agenda({ day, setDay, jobs, colorBy }) {
       <div key={isoDay(wk)} class={`ws-row ${slide}`}>{Array.from({ length: 7 }, (_, i) => { const d = addDays(wk, i); const has = jobs.some((j) => sameDay(j.start, d)); return <button type="button" class={`ws-d ${sameDay(d, day) ? 'on' : ''} ${sameDay(d, today) ? 'today' : ''}`} aria-label={fmt(d, 'W')} aria-pressed={sameDay(d, day)} onClick={() => setDay(d)}><span class="ws-w">{fmt(d, 'wd').slice(0, 1)}</span><b>{d.getDate()}</b><i class={has ? 'has' : ''} /></button>; })}</div>
     </div>
     <div class="ag-head"><div>{sameDay(day, today) && <span class="ag-today">Today</span>}<span class="ag-date">{fmt(day, 'W')}</span></div>{items.length > 0 && <span class="ag-n">{items.length} job{items.length > 1 ? 's' : ''}</span>}</div>
-    {items.length ? <div class="list ag-list">{items.map((j) => { const site = get('sites', j.siteId), cust = get('customers', j.customerId)?.name || ''; const sb = suburb(site?.address); return <button type="button" class="lr ag-row" onClick={() => open('jobs', j.id)}>
+    {items.length ? <div class="list ag-list">{items.map((j) => { const site = get('sites', j.siteId), cust = get('customers', j.customerId)?.name || ''; return <button type="button" class="lr ag-row" onClick={() => open('jobs', j.id)}>
         <div class="ag-t"><b>{fmtTime(j.start)}</b>{j.end && <span>{fmtTime(j.end)}</span>}</div>
         <i class="ag-bar" style={`--c:${colorOf(j, colorBy)}`} />
-        <div class="ag-m"><div class={`ag-title ${j.status === 'Completed' ? 'done' : ''}`}>{j.title}</div><div class="ag-sub ellip">{[cust, sb].filter(Boolean).join(' · ')}</div></div>
+        <div class="ag-m"><div class={`ag-title ${j.status === 'Completed' ? 'done' : ''}`}>{j.title}</div><div class="ag-sub">{cust}</div>{site?.address && <div class="ag-addr"><Icon name="pin" size={13} sw={2} />{site.address}</div>}</div>
         <Avatars ids={j.assignees} size={24} />
       </button>; })}</div>
       : <Empty icon="calendar" title="Nothing scheduled" message="Tap + to book a job for this day." />}

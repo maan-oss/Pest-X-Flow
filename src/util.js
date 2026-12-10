@@ -118,3 +118,32 @@ export async function hashPin(pin, salt) {
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: enc.encode(salt), iterations: 210000, hash: 'SHA-256' }, key, 256);
   return toB64(bits);
 }
+
+// ---------- addresses: one canonical line, "12 Oak St, Ashgrove QLD 4060" ----------
+export const AU_STATES = ['QLD', 'NSW', 'VIC', 'SA', 'WA', 'TAS', 'NT', 'ACT'];
+const ST_RE = 'QLD|NSW|VIC|SA|WA|TAS|NT|ACT';
+export function parseAddr(v) {
+  const t = String(v || '').replace(/\s+/g, ' ').trim();
+  const out = { street: '', suburb: '', state: '', postcode: '' };
+  if (!t) return out;
+  let rest = t;
+  const m = t.match(new RegExp(`^(.*?)[,\\s]+(${ST_RE})\\b[,\\s]*(\\d{4})?$`, 'i')) || t.match(/^(.*?)[,\s]+()(\d{4})$/);
+  if (m) { rest = m[1].replace(/,\s*$/, '').trim(); out.state = (m[2] || '').toUpperCase(); out.postcode = m[3] || ''; }
+  const k = rest.lastIndexOf(',');
+  if (m && k >= 0) { out.street = rest.slice(0, k).trim(); out.suburb = rest.slice(k + 1).trim(); }
+  else out.street = rest;
+  return out;
+}
+export function joinAddr(p) {
+  const street = String(p.street || '').replace(/\s+/g, ' ').trim().replace(/,+$/, ''), suburb = String(p.suburb || '').replace(/\s+/g, ' ').trim(), pc = String(p.postcode || '').replace(/\D/g, '').slice(0, 4);
+  if (!street && !suburb && !pc) return '';
+  const tail = [suburb, (suburb || pc) && p.state, pc].filter(Boolean).join(' ');
+  return [street, tail].filter(Boolean).join(', ');
+}
+// what is still missing from an address, in words — '' when it is complete
+export function addrMissing(v) {
+  if (!String(v || '').trim()) return '';
+  const p = parseAddr(v), need = [!p.street && 'street', !p.suburb && 'suburb', !p.state && 'state', !/^\d{4}$/.test(p.postcode) && 'postcode'].filter(Boolean);
+  return need.length ? `Add the ${need.join(', ').replace(/, ([^,]*)$/, ' and $1')}` : '';
+}
+export const mapsUrl = (addr) => `https://maps.apple.com/?daddr=${encodeURIComponent(addr || '')}`;

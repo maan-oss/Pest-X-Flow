@@ -5,7 +5,8 @@ import { open, push, select, go } from '../nav.js';
 import { Icon } from '../icons.jsx';
 import { Page, usePanel, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, Search, Segmented, Row, Avatar, Pill, Empty, Ico, Card, Section, KV, MenuButton, present, toast, toastError, confirmBox, useForm, Toggle, Check, openMenu, IconGrid, Swatches, useLayout } from '../ui.jsx';
 import { Timeline, NoteBox, ELink, JobPill, QuotePill, InvPill, custIcon, assetType, Attachments, BulkBar, PickField, DateChip, jobType } from './common.jsx';
-import { money, fmt, fmtDay, match, dayDiff, addMonths, telHref, by, colorFor, dueText, isoDay, sum, plural } from '../util.js';
+import { money, fmt, fmtDay, match, dayDiff, addMonths, telHref, by, colorFor, dueText, isoDay, sum, plural, addrMissing } from '../util.js';
+import { AddressField } from '../controls.jsx';
 import { startCall, composeSMS, composeEmail, recipientFor, phoneFor, fill, ctxFor } from '../comms.jsx';
 import { invStatus, invBalance, invTotal, invPaid, lastServiceOf, nextServiceOf, nextDueOf, quoteTotal } from '../automation.js';
 import { exportCSV, exportXLSX } from '../files.js';
@@ -46,7 +47,7 @@ export function CustomersRoot({ sel, layout }) {
       const due = nextDue[c.id];
       return <Row key={c.id} sel={c.id === selId} lead={bulk ? <Check on={bulk.has(c.id)} onChange={() => toggle(c.id)} label={`Select ${c.name}`} /> : null}
         icon={custIcon(c)} ic={c.color || colorFor(c.name)}
-        title={c.name} sub={seg === 'due' && due ? dueText(due).replace('Due', 'Service due') : c.address || c.email || c.type}
+        title={c.name} wrap sub={seg === 'due' && due ? dueText(due).replace('Due', 'Service due') : c.address || c.email || c.type}
         detail={owing[c.id] > 0 ? <span class="tnum" style="color:var(--orange);font-weight:600">{money(owing[c.id], true)}</span> : due && dayDiff(due) < 0 ? <Pill c="var(--red)">Overdue</Pill> : null}
         chevron={!split} onClick={() => (bulk ? toggle(c.id) : split ? select('customer', { id: c.id }) : push('customer', { id: c.id }))}
         swipe={can('customers', 2) ? [{ label: 'Email', icon: 'mail', c: 'var(--blue)', onClick: () => composeEmail({ customerId: c.id, rc: 'customers', rid: c.id }) }, { label: 'Delete', icon: 'trash', c: 'var(--red)', onClick: () => delCustomer(c) }] : null}
@@ -152,7 +153,7 @@ export function CustomerDetail({ id, back, backLabel, embedded }) {
       {tab === 'sites' && <>
         {sites.map((s) => { const as = assets.filter((a) => a.siteId === s.id); return <Section title={s.name} more={ed && <span class="row"><button class="link" onClick={() => editAsset(null, { customerId: id, siteId: s.id })}>Add asset</button><button class="link" onClick={() => editSite(s.id)}>Edit</button></span>}>
           <div class="card">
-            <div class="row" style="padding:12px 16px;gap:12px"><Ico name="pin" c="var(--red)" /><div class="grow"><div class="sub">{s.address || 'No address'}</div>{s.access && <div class="c1 muted mt8" style="margin-top:2px">{s.access}</div>}</div>{s.address && <a class="btn tinted sm" href={`https://maps.apple.com/?daddr=${encodeURIComponent(s.address)}`} target="_blank" rel="noopener noreferrer"><Icon name="location" size={15} sw={2} /><span class="lbl">Directions</span></a>}</div>
+            <div class="row" style="padding:12px 16px;gap:12px"><Ico name="pin" c="var(--red)" /><div class="grow"><div class="sub addr">{s.address || 'No address'}</div>{addrMissing(s.address) && <div class="c1" style="color:var(--orange);margin-top:2px">{addrMissing(s.address)}</div>}{s.access && <div class="c1 muted mt8" style="margin-top:2px">{s.access}</div>}</div>{s.address && <a class="btn tinted sm" href={`https://maps.apple.com/?daddr=${encodeURIComponent(s.address)}`} target="_blank" rel="noopener noreferrer"><Icon name="location" size={15} sw={2} /><span class="lbl">Directions</span></a>}</div>
             {as.length > 0 && <div style="border-top:.5px solid var(--sep)">{as.map((a) => { const t = assetType(a.type); return <Row icon={t.icon} ic={a.status === 'Fail' ? 'var(--red)' : 'var(--indigo)'} soft title={<>{a.type}{a.quantity > 1 && <span class="muted"> × {a.quantity}</span>}</>} sub={[a.make, a.location, a.serial].filter(Boolean).join(' · ') + (a.lastService ? ` · Last ${fmt(a.lastService, 'd')}` : '')} detail={a.nextDue && <Pill c={dayDiff(a.nextDue) < 0 ? 'var(--red)' : dayDiff(a.nextDue) < 31 ? 'var(--orange)' : 'var(--green)'}>{dayDiff(a.nextDue) < 0 ? 'Overdue' : fmtDay(a.nextDue)}</Pill>} onClick={() => ed && editAsset(a.id)} menu={ed && [{ label: 'Mark serviced today', icon: 'checkCircle', onClick: () => { const now = new Date().toISOString(); save('assets', { id: a.id, lastService: now, status: 'Pass', nextDue: nextDueOf({ ...a, lastService: now }), reminded: null }, { note: `${a.type} serviced` }); toast('Service recorded'); } }, { label: 'Send reminder', icon: 'mail', onClick: () => { const ctx = ctxFor({ customer: c, asset: a }); composeEmail({ customerId: id, rc: 'assets', rid: a.id, kind: 'reminder', subject: fill(S.settings.templates.reminder.subject, ctx), body: fill(S.settings.templates.reminder.body, ctx) }); } }, { label: 'Book service job', icon: 'wrench', onClick: () => editJob(null, { customerId: id, siteId: s.id, assetIds: [a.id], type: 'Maintenance', title: `${a.type} service` }) }, { sep: true }, { label: 'Delete', icon: 'trash', danger: true, onClick: () => { remove('assets', a.id); toast('Asset deleted', { undo: () => restore('assets', a.id), icon: 'trash', color: 'var(--red)' }); } }]} />; })}</div>}
           </div>
         </Section>; })}
@@ -202,7 +203,7 @@ function CustomerSheet({ close, id, init = {}, noOpen }) {
       <Field label="Mobile"><Input type="tel" value={v.mobile} onChange={set('mobile')} inputmode="tel" /></Field>
       <Field label="Phone"><Input type="tel" value={v.phone} onChange={set('phone')} inputmode="tel" /></Field>
       <Field label="ABN"><Input value={v.abn} onChange={set('abn')} inputmode="numeric" /></Field>
-      <Field label="Billing address" class="span2"><Input value={v.address} onChange={set('address')} autocomplete="street-address" placeholder="Street, suburb, state, postcode" /></Field>
+      <Field label="Billing address" class="span2"><AddressField value={v.address} onChange={set('address')} /></Field>
       {!prev && <div class="span2 row" style="justify-content:space-between"><span class="sub">Also add this address as a service site</span><Toggle on={mkSite} onChange={setMkSite} label="Add as site" /></div>}
       <Field label="Lead source"><Select value={v.source} onChange={set('source')} placeholder="Unknown" options={s.leadSources || []} /></Field>
       <Field label="Service every (months)" hint="Used for service reminders"><Input type="number" min="0" max="120" value={v.serviceIntervalMonths} onChange={set('serviceIntervalMonths')} inputmode="numeric" /></Field>
@@ -238,7 +239,7 @@ function SiteSheet({ close, id, init = {} }) {
   return <Sheet close={close} title={prev ? 'Edit Site' : 'New Site'} done={done} doneLabel="Save" footer={prev && <Btn kind="danger" icon="trash" onClick={async () => { if (await confirmBox({ title: 'Delete this site?', ok: 'Delete', destructive: true })) { remove('sites', id); close(); } }}>Delete site</Btn>}>
     <div class="form-grid">
       <Field label="Site name" error={err.name} class="span2"><Input value={v.name} onChange={set('name')} autofocus placeholder="e.g. Head office, Unit 4" /></Field>
-      <Field label="Address" class="span2"><Input value={v.address} onChange={set('address')} /></Field>
+      <Field label="Site address" class="span2"><AddressField value={v.address} onChange={set('address')} /></Field>
       <Field label="Access notes" class="span2"><TextArea value={v.access} onChange={set('access')} rows={3} placeholder="Gate codes, keys, parking, pets…" /></Field>
       <Field label="Site contact"><Input value={v.contactName} onChange={set('contactName')} /></Field>
       <Field label="Site phone"><Input type="tel" value={v.contactPhone} onChange={set('contactPhone')} /></Field>

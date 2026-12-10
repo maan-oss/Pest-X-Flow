@@ -6,7 +6,7 @@ import { useState, useEffect, useRef, useLayoutEffect, useCallback, useMemo } fr
 import { Icon } from './icons.jsx';
 import { openMenu } from './ui.jsx';
 import { menuMorph, haptic } from './liquid.js';
-import { isoDay, addDays, addMonths, sameDay, startOfMonth, startOfWeek, fmt, sod, norm } from './util.js';
+import { isoDay, addDays, addMonths, sameDay, startOfMonth, startOfWeek, fmt, sod, norm, parseAddr, joinAddr, addrMissing, AU_STATES } from './util.js';
 
 let floatRoot = null;
 const getRoot = () => { if (!floatRoot) { floatRoot = document.createElement('div'); floatRoot.className = 'float-root'; document.body.appendChild(floatRoot); } return floatRoot; };
@@ -331,4 +331,22 @@ export function TooltipLayer() {
   useLayoutEffect(() => { const el = ref.current; if (!el || !tip) return; const w = el.offsetWidth; el.style.left = `${Math.max(8 + w / 2, Math.min(innerWidth - 8 - w / 2, tip.x))}px`; }, [tip]);
   if (!tip) return null;
   return createPortal(<div ref={ref} key={tip.text + tip.x} class={`tooltip ${tip.below ? 'below' : ''}`} role="tooltip" style={`left:${tip.x}px;top:${tip.y}px`}>{tip.text}</div>, getRoot());
+}
+
+// ---------- Address: street, suburb, state and postcode as separate boxes, saved as one full line ----------
+export function AddressField({ value, onChange, disabled, autofocus }) {
+  const [p, setP] = useState(() => { const x = parseAddr(value); return { ...x, state: x.state || 'QLD' }; });
+  const last = useRef(value || '');
+  useEffect(() => { if ((value || '') !== last.current) { last.current = value || ''; const x = parseAddr(value); setP({ ...x, state: x.state || 'QLD' }); } }, [value]);
+  const set = (k) => (e) => { const n = { ...p, [k]: k === 'postcode' ? e.currentTarget.value.replace(/\D/g, '').slice(0, 4) : e.currentTarget.value }; setP(n); const j = joinAddr(n); last.current = j; onChange?.(j); };
+  const miss = addrMissing(joinAddr(p));
+  return <div class="addr-f">
+    <input class="input" value={p.street} onInput={set('street')} placeholder="Street address" autocomplete="address-line1" aria-label="Street address" maxLength={160} disabled={disabled} autofocus={autofocus} />
+    <div class="addr-r">
+      <input class="input" value={p.suburb} onInput={set('suburb')} placeholder="Suburb" autocomplete="address-level2" aria-label="Suburb" maxLength={80} disabled={disabled} />
+      <Select value={p.state} onChange={(x) => set('state')({ currentTarget: { value: x } })} options={AU_STATES} label="State" disabled={disabled} />
+      <input class="input" value={p.postcode} onInput={set('postcode')} placeholder="Postcode" inputMode="numeric" autocomplete="postal-code" aria-label="Postcode" maxLength={4} disabled={disabled} />
+    </div>
+    {miss && <div class="fhint addr-miss">{miss} so directions, quotes and reports show the full address.</div>}
+  </div>;
 }

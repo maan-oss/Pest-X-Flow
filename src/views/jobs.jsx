@@ -56,7 +56,7 @@ export function JobsRoot({ sel, layout }) {
 function JobRow({ j, sel, bulk, toggle, split }) {
   const c = get('customers', j.customerId), t = jobType(j.type);
   return <Row sel={sel} lead={bulk ? <Check on={bulk.has(j.id)} onChange={() => toggle(j.id)} label={`Select ${j.number}`} /> : null} icon={t.icon} ic={t.color}
-    title={j.title} sub={<>{j.number} · {c?.name || 'No customer'}{j.start ? ` · ${fmtDay(j.start)} ${fmtTime(j.start)}` : ''}</>}
+    wrap title={j.title} sub={<>{j.number} · {c?.name || 'No customer'}{j.start ? ` · ${fmtDay(j.start)} ${fmtTime(j.start)}` : ''}{get('sites', j.siteId)?.address && <span class="row-addr"><Icon name="pin" size={12} sw={2} />{get('sites', j.siteId).address}</span>}</>}
     detail={<><Avatars ids={j.assignees} size={22} /><JobPill s={j.status} /></>} chevron={!split}
     onClick={() => (bulk ? toggle(j.id) : split ? select('job', { id: j.id }) : push('job', { id: j.id }))}
     swipe={can('jobs', 2) && j.status !== 'Completed' && j.status !== 'Invoiced' ? [{ label: 'Complete', icon: 'check', c: 'var(--green)', onClick: () => setStatus(j, 'Completed') }] : null}

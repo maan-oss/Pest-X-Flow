@@ -404,10 +404,10 @@ export const Section = ({ title, more, children, footer, class: cls = '' }) => <
 export const KV = ({ rows }) => <dl class="kv">{rows.filter((r) => r && r[1] !== undefined && r[1] !== null && r[1] !== '').map(([k, v]) => <Fragment><dt>{k}</dt><dd>{v}</dd></Fragment>)}</dl>;
 
 // List row with swipe actions (touch), context menu (right-click / long-press), live selection.
-export function Row({ icon, ic, soft, avatar, lead, title, sub, detail, chevron, onClick, sel, swipe, swipeLeft, menu, class: cls = '', sepIn, children, nosep }) {
+export function Row({ icon, ic, soft, avatar, lead, title, sub, detail, chevron, onClick, sel, swipe, swipeLeft, menu, class: cls = '', sepIn, children, nosep, wrap }) {
   const inner = <>
     {lead}{avatar}{icon && <Ico name={icon} c={ic} soft={soft} />}
-    <div class="lr-main"><div class="grow" style="min-width:0"><div class="lt1 ellip">{title}</div>{sub && <div class="lt2 ellip">{sub}</div>}{children}</div>
+    <div class="lr-main"><div class="grow" style="min-width:0"><div class="lt1 ellip">{title}</div>{sub && <div class={`lt2 ${wrap ? 'addr' : 'ellip'}`}>{sub}</div>}{children}</div>
       {detail !== undefined && detail !== null && detail !== false && <div class="ld">{detail}</div>}</div>
     {chevron && <Icon name="chevR" size={16} sw={2.2} class="chev" />}
   </>;
