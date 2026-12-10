@@ -45,9 +45,10 @@ class Boundary extends Component {
 
 function applyTheme() {
   const p = S.prefs || {};
-  const dark = p.theme === 'dark' || ((p.theme || 'auto') === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  // light unless the person picks Dark or Automatic under Appearance
+  const dark = p.theme === 'dark' || (p.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  try { localStorage.setItem('circuit:theme', (p.theme || 'auto') === 'auto' ? 'auto' : p.theme); } catch {}
+  try { localStorage.setItem('circuit:theme', p.theme || 'light'); } catch {}
   const acc = p.accent && p.accent !== 'blue' ? `var(--${p.accent})` : '';
   document.documentElement.style.setProperty('--accent', acc || 'var(--blue)');
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#000000' : '#F2F2F7');

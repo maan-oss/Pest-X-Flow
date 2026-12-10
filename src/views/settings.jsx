@@ -168,7 +168,7 @@ function PrefAppearance(p) {
   useStore();
   const acc = ['blue', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'graphite'];
   return <Sub title="Appearance" {...p}>
-    <Section title="Theme"><div class="card pad"><Segmented block options={[{ value: 'auto', label: 'Automatic', icon: 'display' }, { value: 'light', label: 'Light', icon: 'sun' }, { value: 'dark', label: 'Dark', icon: 'moon' }]} value={S.prefs.theme || 'auto'} onChange={(v) => savePrefs({ theme: v })} size="lg" /></div></Section>
+    <Section title="Theme"><div class="card pad"><Segmented block options={[{ value: 'auto', label: 'Automatic', icon: 'display' }, { value: 'light', label: 'Light', icon: 'sun' }, { value: 'dark', label: 'Dark', icon: 'moon' }]} value={S.prefs.theme || 'light'} onChange={(v) => savePrefs({ theme: v })} size="lg" /></div></Section>
     <Section title="Accent colour" footer="Applies to buttons, links and highlights on this account."><div class="card pad"><div class="swatches">{acc.map((a) => <button class={`swatch ${(S.prefs.accent || 'blue') === a ? 'on' : ''}`} style={`--c:var(--${a})`} aria-label={a} onClick={() => savePrefs({ accent: a })} />)}</div></div></Section>
   </Sub>;
 }
