@@ -115,50 +115,34 @@ export const LG=(()=>{
     const step=t=>{const p=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-p,3);F.s=from+(to-from)*e;F.dm.setAttribute("scale",F.s.toFixed(2));if(p<1)F.raf=requestAnimationFrame(step)};F.raf=requestAnimationFrame(step)}
   const SEL=".glass,.glass-strong,.glassy,.btn.filled",HEAVY=".glass-strong,.sidebar,.menu,.alert,.floating,.palette",TINT=".btn.filled";
   const sig=el=>["glass","glass-strong","glassy","clear","large","filled"].map(c=>el.classList.contains(c)?1:0).join("");
+  /* resting glass is plain CSS: a face, a backdrop blur and a shadow. It carries no SVG filter, no specular canvas and no
+     rim — nothing to draw an edge, nothing to recompute while it moves, scrolls or changes size. Only the lifted lens of
+     the tab bar and segmented controls (lensMap) bends what is under it, and only while it is up. */
   function apply(el){
     if(!el.isConnected||el._lgM)return;
     const w=el.offsetWidth,h=el.offsetHeight;if(w<10||h<10)return;
-    const cs=getComputedStyle(el);if(cs.display==="none")return;
-    let r=parseFloat(cs.borderTopLeftRadius)||0;r=Math.round(Math.max(0,Math.min(r,w/2,h/2)));
-    const glass=el.classList.contains("glass")||el.classList.contains("glass-strong")||el.classList.contains("glassy"),tint=!glass&&el.matches(TINT),clear=glass&&(el.classList.contains("clear")||!!el.closest(".clear")),heavy=glass&&el.matches(HEAVY),refr=CH&&(glass||tint)&&!el.classList.contains("large");
-    const small=Math.min(w,h),bez=Math.max(4,Math.min(clear?.36*small:.25*small,20)),dpr=Math.min(3,Math.max(1,devicePixelRatio||1)),sysDark=!!(isDark()),forced=!!el.closest(".dk");
-    /* UIKit's glass up to 64 pt follows the mean luma of what is behind it (read over the glass grown by 0.2h, rounded to 1/32)
-       and switches appearance with hysteresis: light system dark below 0.21, light again above 0.492 (dark system: light
-       above 0.867, dark below 0.584). Larger glass keeps the system's appearance and a fixed face. */
-    const sL=glass&&!clear&&small<=64&&!forced?sampleL(el,0.2*small):null;let dark=forced||sysDark;
-    if(sL!=null&&!forced){dark=sysDark?(sL>.867?false:sL<.584?true:(el._dk??true)):(sL<.21?true:sL>.492?false:(el._dk??false))}el._dk=dark;
-    const Lq=sL!=null?Math.round(sL*32)/32:(dark?.18:.82);
+    const glass=el.classList.contains("glass")||el.classList.contains("glass-strong")||el.classList.contains("glassy"),tint=!glass&&el.matches(TINT);
     el._lgw=w;el._lgh=h;
-    const key=[w,h,r,bez,dpr,dark,glass,clear,heavy,refr,Lq].join(",");if(el._lgk===key)return;el._lgk=key;
-    const m=maps(w,h,r,bez,dpr,dark,refr);
-    el.style.setProperty("--spec",`url("${m.spec}")`);
-    el.classList.add(glass?"lgx":"lgs");
-    /* frost: UIKit's heavy blur is 2.9 pt for 62 pt glass and scales with (h/2+4) (clear 1.88); its shadow: one gaussian, sigma 16.4 pt, 8 pt down, ~0.14 over light, ~0.21 over dark */
-    if(glass)el.style.setProperty("--lgb",(clear?1.88:2.9*frostScale(small)).toFixed(2)+"px");
-    {const t=clamp(small-48,0,112)/2240,op=dark?.4-3*t:.5-5*t,fl=dark?0:small>64?.12:Lq>.935?.05:Lq<=.385?.3:.3-.224*(Lq-.385);
-      el.style.setProperty("--lgsh",(clear?0:op*(.093+.966*fl)).toFixed(3))}
-    if(refr){const F=filt(el);F.fi.setAttribute("href",m.disp);F.fi.setAttribute("width",w);F.fi.setAttribute("height",h);el.classList.add("lg-r");
-      /* resting glass does not bend light at its rim: the edge refraction read as a white outline round every button and bar.
-         Only the lifted drops (tab bar, segmented controls, switches) still lens what is under them. */
-      el._lgS=0;
-      F.face.setAttribute("values",tint?"1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0":clear?faceMatrix(0,dark,"clear"):faceMatrix(Lq,dark,heavy||small>64));tween(F,el._lgS*(el.classList.contains("pressed")?1.75:1),F.s>0?160:560)}
-    else if(el._lgf){tween(el._lgf,0,0);el.classList.remove("lg-r")}}
+    const key=[glass,tint].join(",");if(el._lgk===key)return;el._lgk=key;
+    if(el._lgf){cancelAnimationFrame(el._lgf.raf);el._lgf.f.remove();el._lgf=null}
+    el.style.setProperty("--lgf","contrast(1)");
+    el.classList.add(glass?"lgx":"lgs");if(CH&&(glass||tint))el.classList.add("lg-r")}
   /* holding glass presses into it: the lens deepens, then relaxes */
-  function press(el,on){const t=el.matches(SEL)?el:el.querySelector(":scope>.glass");if(!t||!t._lgf||t._lgM||t._lgS==null)return;tween(t._lgf,on?Math.min(40,t._lgS*1.75):t._lgS,on?180:480)}
-  /* the lens drop: a light rim (5 pt pulled in within 6 pt of the edge, 2.5 pt warp across) so what is under it stays clean — the
-     full UIKit strength smeared labels and colours into both sides of the drop */
+  function press(el,on){const t=el.matches(SEL)?el:el.querySelector(":scope>.glass");if(!t||!t._lgf||t._lgM||t._lgS==null||!t.classList.contains("lg-m"))return;tween(t._lgf,on?Math.min(40,t._lgS*1.75):t._lgS,on?180:480)}
+  /* the lens drop: a soft squeeze that is zero at the rim, peaks 9 pt inside and is gone by 26 pt — glass that bends what is
+     under it without ever drawing an edge (a rim that pulls content in reads as a bright line round the drop) */
   function lensMap(el,w,h){if(!CH||!el||w<10||h<10)return 0;const key=w+"x"+h;if(el._mk===key)return el._ms;el._mk=key;
     const r=Math.min(w,h)/2,c=document.createElement("canvas");c.width=w;c.height=h;const g=c.getContext("2d"),im=g.createImageData(w,h),D=im.data,
       sag=(d,H)=>{const u=clamp(1-d/H,0,1);return 1-Math.sqrt(1-u*u)},ox=new Float32Array(w*h),oy=new Float32Array(w*h);let mx=1;
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const q=geo(x+.5,y+.5,w,h,r),d=Math.max(0,q[0]),i=y*w+x,a=5*sag(d,6)-2.5*sag(d,28);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const q=geo(x+.5,y+.5,w,h,r),d=Math.max(0,q[0]),i=y*w+x,u=clamp(d/26,0,1),a=2.2*6.75*u*(1-u)*(1-u);
       /* pulled in near the rim, warped gently across,
          never reading outside its own bounds (the bounds stretch across the rim) */
       let sx=x+.5-q[1]*a,sy=y+.5-q[2]*a;sx=clamp(sx,.5,w-.5);sy=clamp(sy,.5,h-.5);
       ox[i]=sx-(x+.5);oy[i]=sy-(y+.5);mx=Math.max(mx,Math.abs(ox[i]),Math.abs(oy[i]))}
     const S=2*mx+2;for(let i=0;i<w*h;i++){D[i*4]=128+ox[i]/(S/2)*127;D[i*4+1]=128+oy[i]/(S/2)*127;D[i*4+2]=128;D[i*4+3]=255}
     g.putImageData(im,0,0);const F=filt(el,true);F.fi.setAttribute("href",c.toDataURL());F.fi.setAttribute("width",w);F.fi.setAttribute("height",h);cancelAnimationFrame(F.raf);F.s=0;F.dm.setAttribute("scale","0");el.classList.add("lg-m");return el._ms=S}
-  /* the shape is about to change size: drop to plain blur + CSS rim (both scale cleanly), lens back in once it settles */
-  function morph(el){el._lgM=true;el._lgk=null;clearTimeout(el._lgT);if(el._lgf){cancelAnimationFrame(el._lgf.raf);el._lgf.s=0;el._lgf.dm.setAttribute("scale","0")}el.classList.remove("lgx","lgs")}
+  /* the shape is about to change size: plain glass scales cleanly, so its look does not change at all while it does */
+  function morph(el){el._lgM=true;clearTimeout(el._lgT)}
   function settle(el,ms){clearTimeout(el._lgT);el._lgT=setTimeout(()=>{el._lgM=false;apply(el)},ms||0)}
   function strip(el){const c=el.classList;if(c.contains("lgx")||c.contains("lgs")||c.contains("lg-r"))c.remove("lgx","lg-r","lgs");el.style.removeProperty("--spec");el.style.removeProperty("--lgf");el.style.removeProperty("--lgb");el.style.removeProperty("--lgsh");
     if(el._lgf){cancelAnimationFrame(el._lgf.raf);el._lgf.f.remove();el._lgf=null}el._lgk=undefined;el._lgw=null}
@@ -208,7 +192,8 @@ export function pressStart(el, e, grow, lean) {
 }
 export function unpress() {
   const el = pressEl; if (!el) return; pressEl = null; const o = el._pz, lg = el._pr && el._pr.large; el.classList.remove('pressed');
-  o.s.to(1, lg ? { response: 0.36, damping: 0.6 } : { response: 0.4, damping: 0.375 }); o.x.to(0, { response: 0.4, damping: 0.62 }); o.y.to(0, { response: 0.4, damping: 0.62 });
+  /* letting go settles in one soft overshoot: brief and precise (HIG, Motion), not a wobble on every tap */
+  o.s.to(1, lg ? { response: 0.36, damping: 0.82 } : { response: 0.34, damping: 0.72 }); o.x.to(0, { response: 0.4, damping: 0.62 }); o.y.to(0, { response: 0.4, damping: 0.62 });
   o.ex.to(0, { response: 0.36, damping: 0.6 }); o.ey.to(0, { response: 0.36, damping: 0.6 }); o.g.to(0, { response: 0.499, damping: 1 }); o.sp.to(3, { response: 0.53, damping: 0.96 });
 }
 let pressInit = false;
@@ -217,7 +202,9 @@ export function initPress() {
   document.addEventListener('pointerdown', (e) => {
     const el = e.target.closest(PRESS); if (!el || el.disabled || e.button > 0 || el.closest('.alert-acts,.seg,.tabbar,[data-nopress]')) return;
     const r = el.getBoundingClientRect(), L = Math.max(r.width, r.height), hh = Math.min(r.width, r.height), t = L <= 110 ? 0 : clamp((hh - 44) / 116, 0, 1);
-    pressStart(el, e, (16 - 12 * t) / L, 1);
+    /* touch gets the full swell; a mouse or trackpad a subdued one (HIG, Motion: Liquid Glass "responds to direct touch
+       interaction with greater emphasis") */
+    pressStart(el, e, (16 - 12 * t) / L * (e.pointerType === 'touch' ? 1 : 0.45), 1);
   }, { passive: true });
   addEventListener('pointermove', (e) => {
     const el = pressEl; if (!el) return; const p = el._pr, o = el._pz, dx = e.clientX - p.cx, dy = e.clientY - p.cy;
@@ -230,11 +217,6 @@ export function initPress() {
   }, { passive: true });
   addEventListener('pointerup', unpress, { passive: true }); addEventListener('pointercancel', unpress, { passive: true });
   document.addEventListener('pointerleave', unpress);
-  // light direction: tilt where the browser allows it, else a slow drift with scroll
-  const root = document.documentElement; let tilt = false;
-  const LA = Spring(150, (a) => root.style.setProperty('--la', a.toFixed(1) + 'deg'), 0.3); root.style.setProperty('--la', '150deg');
-  addEventListener('deviceorientation', (e) => { if (e.gamma == null || RM.matches) return; tilt = true; LA.to(150 + clamp(e.gamma, -50, 50) * 1.5 - clamp((e.beta == null ? 55 : e.beta) - 55, -45, 45) * 0.7, { response: 0.45, damping: 0.9 }); }, { passive: true });
-  addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' || tilt) return; LA.to(125 + e.clientX / innerWidth * 70, { response: 0.6, damping: 1 }); }, { passive: true });
 }
 
 /* ---------- iOS 26 tab bar (UIKit, measured): platter swells 3.55% and stretches toward the finger; the selection lifts
@@ -475,7 +457,8 @@ export function menuMorph(menu, inner, src, fin, srcEl, o) {
   const P = Spring(0, () => draw(), 0.0008), Y = Spring(sy, () => draw(), 0.05);
   function draw() {
     const p = P.x, q = p + 0.28 * p * (1 - p), w = Math.max(w0 * 0.7, w0 + (F.w - w0) * q), h = Math.max(h0 * 0.7, h0 + (F.h - h0) * q);
-    const cx = sx + (mx - sx) * Math.min(1.06, p), cy = Y.x, L = cx - w / 2, T = cy - h / 2;
+    /* the plate leaves its button as it grows and is back on it by the time it has shrunk: it never hangs off the control */
+    const cx = sx + (mx - sx) * Math.min(1.06, p), cy = sy + (Y.x - sy) * ss(0, 0.3, p), L = cx - w / 2, T = cy - h / 2;
     menu.style.width = w.toFixed(1) + 'px'; menu.style.height = h.toFixed(1) + 'px'; menu.style.transform = `translate(${L.toFixed(1)}px,${T.toFixed(1)}px)`;
     menu.style.borderRadius = Math.min(h / 2, w / 2, r0 + (F.r - r0) * clamp(q, 0, 1)).toFixed(1) + 'px';
     menu.style.opacity = shared ? '1' : clamp(p * 5, 0, 1).toFixed(3);

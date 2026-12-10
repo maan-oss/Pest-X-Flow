@@ -1916,3 +1916,40 @@ h1 .wordmark{padding-bottom:.14em}
 .tbl tfoot td{position:sticky;bottom:0;background:var(--bg2);font-weight:700;border-top:.5px solid var(--sep2);border-bottom:0;padding:11px 12px;font-variant-numeric:tabular-nums}
 .tbl tfoot td.nw{text-align:right}.tbl tfoot td:first-child{text-align:left;color:var(--label2);font-weight:600}
 .paper-wrap{max-width:720px;margin-left:auto;margin-right:auto}
+
+/* ---------- no line of light anywhere, at rest or in motion ----------
+   Glass is told from the page by its material and its shadow only (HIG, Materials). Nothing draws an edge: no rim on
+   glass that is being resized or has just mounted, none on the lifted lens of the tab bar and segmented controls, none
+   on a held switch or slider thumb, no sheen across the launch mark, no hairline round dark surfaces. */
+:is(.glass,.glass-strong,.btn.glassy,.icon-btn.glassy)::after{content:none!important}
+.tab-drop::before,.tab-drop::after,.seg-drop::before,.seg-drop::after,.tab-lens::after{content:none!important}
+html .tab-drop,html .seg-drop,html:not(.lg-refract) .seg-drop{background:radial-gradient(130% 110% at 50% 0%,rgba(255,255,255,.5),rgba(255,255,255,.3));box-shadow:0 10px 24px -8px rgba(0,0,0,.2),0 2px 6px -1px rgba(0,0,0,.07)}
+html .tab-drop.lg-m,html .seg-drop.lg-m{-webkit-backdrop-filter:var(--lgf) blur(3px) saturate(1.15);backdrop-filter:var(--lgf) blur(3px) saturate(1.15)}
+[data-theme=dark] .tab-drop,[data-theme=dark] .seg-drop{background:radial-gradient(130% 110% at 50% 0%,rgba(120,120,128,.34),rgba(120,120,128,.2));box-shadow:0 10px 24px -8px rgba(0,0,0,.6)}
+.toggle.held .knob{box-shadow:0 3px 10px rgba(0,0,0,.18)!important;background:rgba(255,255,255,.94);-webkit-backdrop-filter:none;backdrop-filter:none}
+.slider.drag .sl-knob{box-shadow:0 3px 10px rgba(0,0,0,.16)!important;background:rgba(255,255,255,.94);-webkit-backdrop-filter:none;backdrop-filter:none}
+.splash-mark::after{content:none!important;animation:none!important}
+[data-theme=dark]{--shadow-s:0 1px 2px rgba(0,0,0,.4);--shadow-m:0 8px 24px rgba(0,0,0,.5);--shadow-l:0 24px 64px rgba(0,0,0,.6)}
+[data-theme=dark] .toast{box-shadow:0 10px 30px rgba(0,0,0,.6)}
+[data-theme=dark] .floating{box-shadow:0 16px 40px rgba(0,0,0,.6)}
+[data-theme=dark] .lv{box-shadow:0 1px 2px rgba(0,0,0,.4),0 calc(var(--lift)*16px) calc(var(--lift)*36px) calc(var(--lift)*-16px) rgba(0,0,0,calc(var(--lift)*.7))!important}
+[data-theme=dark] .tabbar .tabs-bg.glass,[data-theme=dark] .tab-search.glass{box-shadow:0 10px 30px -6px rgba(0,0,0,.5)}
+[data-theme=dark] :is(.menu.mm,.floating.mm){box-shadow:0 calc(24px*var(--mmp,1)) calc(64px*var(--mmp,1)) rgba(0,0,0,calc(.6*var(--mmp,1)))!important}
+.tabbar .tabs-bg.glass,.tab-search.glass{box-shadow:0 10px 30px -8px rgba(0,0,0,.14),0 2px 6px -2px rgba(0,0,0,.06)}
+/* alerts and the search palette carry text, so they are a plate you cannot read the page through (HIG: regular glass,
+   "when components have a significant amount of text, such as alerts, sidebars, or popovers") */
+:is(.alert,.palette),html.lg-refract :is(.alert,.palette).lg-r{background-color:rgba(250,250,252,.94)!important}
+[data-theme=dark] :is(.alert,.palette),html.lg-refract[data-theme=dark] :is(.alert,.palette).lg-r{background-color:rgba(38,38,42,.94)!important}
+/* resting glass, drawn by CSS alone (liquid.js no longer puts an SVG filter on it): one face, one blur, one shadow */
+html.lg-refract :is(.glass,.glassy).lg-r{--lgb:14px;--lgs:1.6;--lgl:1;--lgsh:.09;background-color:rgba(252,252,254,.74)}
+html.lg-refract .glass-strong.lg-r{--lgb:20px;--lgs:1.6;--lgl:1;background-color:rgba(252,252,254,.88)}
+html.lg-refract :is(.btn.glassy,.icon-btn.glassy,.nb-group,.nb-item,.navbar .back,.sh-btn).lg-r{--lgb:10px;background-color:rgba(255,255,255,.78);box-shadow:var(--gl-shadow)}
+html.lg-refract[data-theme=dark] :is(.glass,.glassy).lg-r{background-color:rgba(40,40,44,.72)}
+html.lg-refract[data-theme=dark] .glass-strong.lg-r{background-color:rgba(44,44,46,.88)}
+html.lg-refract[data-theme=dark] :is(.btn.glassy,.icon-btn.glassy,.nb-group,.nb-item,.navbar .back,.sh-btn).lg-r{background-color:rgba(66,66,72,.6)}
+.btn.filled{--lgf:contrast(1)}
+/* glass is for the layer that floats over content — bars, their buttons, menus, sheets' controls (HIG, Materials:
+   "Don't use Liquid Glass in the content layer"). Buttons and tiles that sit in the page keep their face and shadow but
+   no longer sample what is behind them: there is only flat page there, and every sampled layer costs a frame on a phone. */
+.btn.gray,.btn.tinted,.btn.danger:not(.filled),.qa{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.btn.filled,.btn.filled.lg-r{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background-color:var(--accent)}
