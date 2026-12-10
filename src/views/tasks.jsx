@@ -1,10 +1,10 @@
 import { h, Fragment } from 'preact';
-import { useState, useMemo } from 'preact/hooks';
+import { useState, useMemo, useRef } from 'preact/hooks';
 import { S, useStore, list, get, save, remove, restore, can } from '../store.js';
 import { registerOpener } from '../nav.js';
 import { Icon } from '../icons.jsx';
-import { Page, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, Search, Segmented, Row, Avatar, Pill, Empty, Ico, Section, MenuButton, present, toast, confirmBox, useForm, Check, openMenu } from '../ui.jsx';
-import { ELink, taskType, BulkBar, PickField, MemberChips, Checklist, Attachments, member, DateChip } from './common.jsx';
+import { Page, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, Search, Segmented, Row, Avatar, Pill, Empty, Ico, Section, MenuButton, present, toast, confirmBox, useForm, Check, openMenu, useLayout } from '../ui.jsx';
+import { ELink, taskType, BulkBar, PickField, MemberChips, Checklist, Attachments, member, DateChip, DataTable } from './common.jsx';
 import { Donut, HBars, Ticker } from '../charts.jsx';
 import { fmt, fmtDay, fmtTime, match, dayDiff, by, toLocalInput, addDays, groupBy, isoDay } from '../util.js';
 import { exportXLSX } from '../files.js';
@@ -15,6 +15,7 @@ export function TasksRoot() {
   const [who, setWho] = useState(S.member?.role === 'Owner' ? 'all' : 'mine');
   const [q, setQ] = useState(''), [type, setType] = useState(''), [src, setSrc] = useState(''), [bulk, setBulk] = useState(null), [showDone, setShowDone] = useState(false);
   const tasks = list('tasks');
+  const wide = useLayout() !== 'phone';
   const rows = useMemo(() => tasks.filter((t) => (who === 'all' || t.assignee === S.member?.id || (!t.assignee && who === 'mine')) && (!type || t.type === type) && (!src || t.source === src) && match(q, t.title, t.notes, get('customers', t.customerId)?.name)), [st.version, who, q, type, src]);
   const open_ = rows.filter((t) => t.status !== 'done');
   const groups = [
@@ -41,9 +42,9 @@ export function TasksRoot() {
       <div class="card pad"><div class="head mb16">Where tasks come from</div>{srcData.length ? <HBars data={srcData} format={(v) => String(v)} /> : <div class="muted sub">No tasks yet</div>}</div>
     </div>
     <div class="toolbar mt24"><Segmented options={[{ value: 'mine', label: 'My tasks' }, { value: 'all', label: 'Everyone' }]} value={who} onChange={setWho} /><Search value={q} onChange={setQ} placeholder="Search tasks" /></div>
-    {groups.map(([title, items, c]) => items.length > 0 && <Section title={<span style={`color:${c}`}>{title}</span>} more={<span class="muted c1 tnum">{items.length}</span>}><div class="list" key={who + type + src}>{items.map((t) => <TaskRow key={t.id} t={t} bulk={bulk} toggle={toggle} />)}</div></Section>)}
+    {groups.map(([title, items, c]) => items.length > 0 && <Section title={<span style={`color:${c}`}>{title}</span>} more={<span class="muted c1 tnum">{items.length}</span>}>{wide ? <TaskTable rows={items} bulk={bulk} toggle={toggle} label={title} /> : <div class="list" key={who + type + src}>{items.map((t) => <TaskRow key={t.id} t={t} bulk={bulk} toggle={toggle} />)}</div>}</Section>)}
     {!open_.length && <Empty icon="checkCircle" title="All caught up" message="New tasks from reminders, webforms and jobs land here automatically." action={can('tasks', 2) && <Btn kind="filled" icon="plus" onClick={() => editTask()}>New task</Btn>} />}
-    {showDone && done.length > 0 && <Section title="Completed"><div class="list">{done.slice(0, 50).map((t) => <TaskRow key={t.id} t={t} bulk={bulk} toggle={toggle} />)}</div></Section>}
+    {showDone && done.length > 0 && <Section title="Completed">{wide ? <TaskTable rows={done.slice(0, 50)} bulk={bulk} toggle={toggle} label="Completed" /> : <div class="list">{done.slice(0, 50).map((t) => <TaskRow key={t.id} t={t} bulk={bulk} toggle={toggle} />)}</div>}</Section>}
     <BulkBar count={bulk?.size || 0} active={!!bulk} onClear={() => setBulk(null)} actions={[
       { label: 'Complete', icon: 'check', onClick: () => { [...bulk].forEach((id) => complete(get('tasks', id), true)); setBulk(null); } },
       { label: 'Assign', icon: 'person', onClick: (e) => openMenu(e, list('team').map((m) => ({ label: m.name, onClick: () => { [...bulk].forEach((id) => save('tasks', { id, assignee: m.id })); toast(`Assigned to ${m.name}`); setBulk(null); } }))) },
@@ -51,6 +52,29 @@ export function TasksRoot() {
       can('tasks', 3) && { label: 'Delete', icon: 'trash', danger: true, onClick: () => { [...bulk].forEach((id) => remove('tasks', id)); toast(`${bulk.size} deleted`, { icon: 'trash', color: 'var(--red)' }); setBulk(null); } },
     ].filter(Boolean)} />
   </Page>;
+}
+// On a computer each group is a table: the task, who it is for, when, who has it, where it came from.
+function TaskDone({ t }) {
+  const done = t.status === 'done', ty = taskType(t.type);
+  const [leaving, setLeaving] = useState(false);
+  const fin = (v, el) => {
+    if (!v) { complete(t, false); return; }
+    setLeaving(true); el?.closest('.dt-r')?.classList.add('completing');
+    setTimeout(() => { complete(t, true); toast('Task completed', { icon: 'checkCircle', undo: () => complete(t, false) }); }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 720);
+  };
+  const ref = useRef();
+  return <span class="row" ref={ref} style="flex:none" onClick={(e) => e.stopPropagation()}><Check on={done || leaving} c={ty.color} label={done ? 'Mark incomplete' : 'Complete task'} onChange={(v) => !leaving && fin(v, ref.current)} /></span>;
+}
+function TaskTable({ rows, bulk, toggle, label }) {
+  return <DataTable label={`${label} tasks`} rows={rows} bulk={bulk} toggle={toggle} onRow={(t) => editTask(t.id)}
+    menu={(t) => [{ label: t.status === 'done' ? 'Mark incomplete' : 'Complete', icon: 'checkCircle', onClick: () => complete(t, t.status !== 'done') }, { label: 'Edit', icon: 'pencil', onClick: () => editTask(t.id) }, { label: 'Tomorrow', icon: 'calendar', onClick: () => { const d = addDays(new Date(), 1); d.setHours(9, 0, 0, 0); save('tasks', { id: t.id, due: d.toISOString() }); } }, { sep: true }, can('tasks', 2) && { label: 'Delete', icon: 'trash', danger: true, onClick: () => { remove('tasks', t.id); toast('Deleted', { icon: 'trash', color: 'var(--red)', undo: () => restore('tasks', t.id) }); } }].filter(Boolean)}
+    cols={[
+      { key: 'title', label: 'Task', w: 'minmax(0,2.4fr)', sort: (t) => t.title.toLowerCase(), render: (t) => { const ty = taskType(t.type), done = t.status === 'done'; return <>{!bulk && <TaskDone t={t} />}<div class="dt-s"><div class={`dt-1 ${done ? 'done-text' : ''}`} style="font-weight:500">{t.priority === 'high' && !done && <span style="color:var(--red);font-weight:700">!! </span>}{t.title}</div><div class="dt-2 row" style={`gap:4px;color:${ty.color}`}><Icon name={ty.icon} size={12} sw={2.2} />{ty.name}{(t.checklist || []).length > 0 && <span class="dim" style="margin-left:6px">{t.checklist.filter((x) => x.done).length}/{t.checklist.length}</span>}</div></div></>; } },
+      { key: 'cust', label: 'Customer', w: 'minmax(0,1.3fr)', sort: (t) => (get('customers', t.customerId)?.name || '~').toLowerCase(), render: (t) => <span class="ell dim">{get('customers', t.customerId)?.name || '—'}</span> },
+      { key: 'due', label: 'Due', w: '132px', sort: (t) => t.due || '9999', render: (t) => (t.due ? <span class="row tnum" style="gap:6px"><DateChip d={t.due} overdueRed={t.status !== 'done'} />{fmtTime(t.due) !== '9:00am' && <span class="dim">{fmtTime(t.due)}</span>}</span> : <span class="dim">—</span>) },
+      { key: 'src', label: 'From', w: '150px', sort: (t) => t.source || 'Manual', render: (t) => <span class="ell dim">{t.source || 'Manual'}</span> },
+      { key: 'who', label: 'Assigned', w: '150px', sort: (t) => member(t.assignee)?.name || '~', render: (t) => { const m = member(t.assignee); return m ? <span class="row" style="gap:8px;min-width:0"><Avatar name={m.name} c={m.color} size={24} /><span class="ell">{m.name.split(' ')[0]}</span></span> : <span class="dim">Unassigned</span>; } },
+    ]} />;
 }
 function complete(t, on) { save('tasks', { id: t.id, status: on ? 'done' : 'open', completedAt: on ? new Date().toISOString() : null, checklist: (t.checklist || []).map((x) => ({ ...x, done: on ? true : x.done })) }); }
 export function TaskRow({ t, bulk, toggle, compact }) {

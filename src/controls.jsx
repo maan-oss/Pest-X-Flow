@@ -200,7 +200,7 @@ export function CalendarPop({ value, onPick, onClear }) {
   const quick = [['Today', 0], ['Tomorrow', 1], ['Next week', 7]];
   return <div class="dp">
     <div class="dp-h">
-      <button type="button" class="dp-title" onClick={() => setMode(mode === 'days' ? 'months' : 'days')} aria-label="Choose month and year">{fmt(view, 'my')}<Icon name={mode === 'days' ? 'chevR' : 'chevD'} size={13} sw={2.6} style="color:var(--accent)" /></button>
+      <button type="button" class="dp-title" onClick={() => setMode(mode === 'days' ? 'months' : 'days')} aria-label="Choose month and year">{fmt(view, 'my')}<Icon name={mode === 'days' ? 'chevR' : 'chevD'} size={13} sw={2.6} style="color:var(--accent-ink)" /></button>
       {mode === 'days' && <><button type="button" class="icon-btn" aria-label="Previous month" onClick={() => go(-1)}><Icon name="chevL" size={19} sw={2.4} /></button><button type="button" class="icon-btn" aria-label="Next month" onClick={() => go(1)}><Icon name="chevR" size={19} sw={2.4} /></button></>}
     </div>
     {mode === 'days' ? <>
@@ -312,12 +312,29 @@ export function NumInput({ value, onChange, min, max, step = 1, decimals = 2, cl
   useEffect(() => { if (!focused.current) setTxt(value === '' || value == null ? '' : String(value)); }, [value]);
   const commit = (s) => { const clean = s.replace(/[^\d.\-]/g, ''); setTxt(clean); if (clean === '' || clean === '-' || clean === '.') return onChange?.(''); let n = Number(clean); if (!Number.isFinite(n)) return; onChange?.(n); };
   const clamp = (n) => { if (min != null) n = Math.max(+min, n); if (max != null) n = Math.min(+max, n); return Math.round(n / step) * step; };
-  const bump = (d) => { const n = clamp((Number(value) || 0) + d * step); onChange?.(+n.toFixed(decimals)); setTxt(String(+n.toFixed(decimals))); };
-  const inp = <input class={`input tnum ${cls}`} style={`text-align:${align};${style || ''}`} type="text" inputMode={decimals ? 'decimal' : 'numeric'} enterKeyHint="done" value={txt} disabled={disabled} aria-label={label} autocomplete="off"
+  const cur = useRef(value); cur.current = value;
+  const inpRef = useRef(), hold = useRef(0);
+  const bump = (d) => {
+    const v0 = Number(cur.current) || 0, n = +clamp(v0 + d * step).toFixed(decimals); if (n === v0) return false;
+    cur.current = n; onChange?.(n); setTxt(String(n)); haptic();
+    const el = inpRef.current; if (el) { el.dataset.dir = d > 0 ? 'up' : 'down'; el.classList.remove('tick'); void el.offsetWidth; el.classList.add('tick'); }
+    return true;
+  };
+  // press and hold a stepper button to keep counting, slowly at first and then faster
+  const startHold = (d, e) => {
+    if (e.button > 0 || disabled) return; e.preventDefault(); bump(d); let n = 0;
+    const rep = () => { if (!bump(d)) return stopHold(); n++; hold.current = setTimeout(rep, n < 6 ? 120 : 55); };
+    hold.current = setTimeout(rep, 420);
+    const up = () => { stopHold(); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+    addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  };
+  const stopHold = () => clearTimeout(hold.current);
+  useEffect(() => stopHold, []);
+  const inp = <input ref={inpRef} onAnimationEnd={(e) => e.currentTarget.classList.remove('tick')} class={`input tnum ${cls}`} style={`text-align:${align};${style || ''}`} type="text" inputMode={decimals ? 'decimal' : 'numeric'} enterKeyHint="done" value={txt} disabled={disabled} aria-label={label} autocomplete="off"
     onFocus={(e) => { focused.current = true; e.currentTarget.select(); }} onBlur={() => { focused.current = false; if (txt !== '' && Number.isFinite(Number(txt))) { const n = clamp(Number(txt)); if (n !== Number(txt)) { onChange?.(n); } setTxt(String(n)); } }}
     onInput={(e) => commit(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); bump(e.key === 'ArrowUp' ? 1 : -1); } }} />;
   if (!stepper) return inp;
-  return <div class="num-step">{inp}<div class="stepper"><button type="button" aria-label="Decrease" disabled={disabled} onClick={() => bump(-1)}><span>−</span></button><i /><button type="button" aria-label="Increase" disabled={disabled} onClick={() => bump(1)}><span>+</span></button></div></div>;
+  return <div class="num-step">{inp}<div class="stepper"><button type="button" aria-label="Decrease" disabled={disabled || (min != null && Number(value) <= +min)} onPointerDown={(e) => startHold(-1, e)} onClick={(e) => { if (e.detail === 0) bump(-1); }}><span>−</span></button><i /><button type="button" aria-label="Increase" disabled={disabled || (max != null && Number(value) >= +max)} onPointerDown={(e) => startHold(1, e)} onClick={(e) => { if (e.detail === 0) bump(1); }}><span>+</span></button></div></div>;
 }
 
 // ---------- Slider ----------

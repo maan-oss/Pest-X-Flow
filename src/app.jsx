@@ -76,7 +76,11 @@ function applyTheme() {
     const i = document.createElement('i'); i.style.cssText = `position:absolute;visibility:hidden;color:${acc || 'var(--blue)'}`; root.appendChild(i);
     const [r, g, b] = getComputedStyle(i).color.match(/[\d.]+/g).map(Number); i.remove();
     const lin = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
-    root.style.setProperty('--on-accent', 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) > 0.55 ? '#000' : '#fff');
+    const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    root.style.setProperty('--on-accent', L > 0.4 ? '#000' : '#fff');
+    // text drawn in the accent stays readable: a light accent (yellow, mint) is deepened on a light page, a dark one
+    // (graphite, a deep custom colour) is lifted on a dark page
+    root.style.setProperty('--accent-ink', !dark && L > 0.3 ? `color-mix(in oklab,var(--accent) ${L > 0.55 ? 52 : 68}%,#000)` : dark && L < 0.08 ? 'color-mix(in oklab,var(--accent) 60%,#fff)' : 'var(--accent)');
   } catch {}
   root.dataset.density = p.density === 'compact' ? 'compact' : 'comfortable';
   root.classList.toggle('rm', p.motion === 'reduced');
@@ -387,7 +391,16 @@ function App() {
   setLayoutRef(layout);
   const [, navTick] = useState(0);
   const [locked, setLocked] = useState(false);
-  const [sbHidden, setSbHidden] = useState(() => layout === 'tablet');
+  const [sbHidden, setSbHidden0] = useState(() => layout === 'tablet');
+  // Showing or hiding the sidebar lays the page out once at its new width and slides it into place, rather than
+  // re-laying out every table and chart on every frame of the move.
+  const sbFrom = useRef(null);
+  const setSbHidden = (v) => { const m = document.querySelector('.main'); sbFrom.current = m ? m.getBoundingClientRect().left : null; setSbHidden0(v); };
+  useLayoutEffect(() => {
+    const m = document.querySelector('.main'), a = sbFrom.current; sbFrom.current = null; if (!m || a == null) return;
+    const d = a - m.getBoundingClientRect().left; if (Math.abs(d) < 1 || matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('rm')) return;
+    m.animate([{ transform: `translateX(${d}px)` }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(.32,.72,0,1)' });
+  }, [sbHidden]);
   const [booted, setBooted] = useState(false);
   const [mounted, setMounted] = useState(() => [NAV.tab]);
   useEffect(() => onNav(() => navTick((n) => n + 1)), []);
@@ -397,7 +410,7 @@ function App() {
   useEffect(() => onError((m) => toast(m, { icon: 'warn', color: 'var(--red)', duration: 4200 })), []);
   useEffect(() => { setMounted((m) => [NAV.tab, ...m.filter((t) => t !== NAV.tab)].slice(0, 3)); }, [NAV.tab]);
   useEffect(() => { if (NAV.anim) { const t = setTimeout(clearAnim, 470); return () => clearTimeout(t); } }, [NAV.seq]);
-  useEffect(() => { setSbHidden(layout === 'tablet'); }, [layout]);
+  useEffect(() => { setSbHidden0(layout === 'tablet'); }, [layout]);
   // auto-lock after inactivity
   useEffect(() => {
     if (!st.prefs.pinHash) return;

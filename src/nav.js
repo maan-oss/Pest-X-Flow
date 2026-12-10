@@ -14,6 +14,12 @@ export function initNav() {
 function setHash(t) { try { if (location.hash !== '#' + t) history.replaceState(null, '', '#' + t); } catch {} }
 export function go(tab, reset) {
   if (!TABS.includes(tab)) return;
+  // choosing the tab you are already on takes you to the top of it, like tapping a tab bar twice
+  if (NAV.tab === tab && !NAV.stacks[tab]?.length && typeof document !== 'undefined') {
+    const sc = [...document.querySelectorAll('.tab-live .scroller')].filter((e) => e.offsetParent && e.scrollTop > 0);
+    sc.forEach((e) => e.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }));
+    if (sc.length) return;
+  }
   if (NAV.tab === tab && NAV.stacks[tab]?.length) { NAV.anim = 'pop'; NAV.popped = NAV.stacks[tab].at(-1); NAV.stacks[tab] = []; }
   else { NAV.anim = null; if (reset) NAV.stacks[tab] = []; }
   NAV.tab = tab; setHash(tab); changed();
@@ -22,9 +28,23 @@ export function go(tab, reset) {
 export const stack = () => (NAV.stacks[NAV.tab] ||= []);
 export function push(v, p = {}) { stack().push({ v, p, k: Math.random().toString(36).slice(2) }); NAV.anim = 'push'; changed(); }
 export function pop() { const s = stack(); if (!s.length) return; NAV.popped = s.pop(); NAV.anim = 'pop'; changed(); }
-export function select(v, p = {}) { const s = stack(); NAV.stacks[NAV.tab] = [{ v, p, k: Math.random().toString(36).slice(2) }]; NAV.anim = s.length ? null : 'push'; changed(); }
+// Opening a record beside a computer's table, or closing it again, is one continuous move: the browser keeps a picture
+// of the screen as it was and blends it into the new layout while the record slides in from (or back to) the right,
+// instead of the whole page fading in again.
+function morphTo(f) {
+  const d = typeof document !== 'undefined' ? document : null;
+  if (!d || !d.startViewTransition || layoutRef !== 'desktop' || matchMedia('(prefers-reduced-motion: reduce)').matches || d.documentElement.classList.contains('rm') || d.querySelector('.overlay')) return f();
+  d.documentElement.classList.add('vt');
+  try {
+    // the new layout is captured settled: entrances that its pages would play on mounting are jumped to their end,
+    // so the slide is the only motion and nothing replays afterwards
+    const t = d.startViewTransition(() => { f(); return new Promise((r) => setTimeout(() => { for (const a of d.getAnimations()) { try { if (a.animationName && a.effect?.target?.closest?.('.tab-live') && a.effect.getTiming().iterations !== Infinity) a.finish(); } catch {} } r(); }, 0)); });
+    t.finished.finally(() => d.documentElement.classList.remove('vt'));
+  } catch { d.documentElement.classList.remove('vt'); f(); }
+}
+export function select(v, p = {}) { const s = stack(), was = s.length; morphTo(() => { NAV.stacks[NAV.tab] = [{ v, p, k: Math.random().toString(36).slice(2) }]; NAV.anim = was ? null : 'push'; changed(); }); }
 /** Clears a split view's selection: back to the full-width list. */
-export function deselect() { if (!stack().length) return; NAV.stacks[NAV.tab] = []; NAV.anim = null; changed(); }
+export function deselect() { if (!stack().length) return; morphTo(() => { NAV.stacks[NAV.tab] = []; NAV.anim = null; changed(); }); }
 export function clearAnim() { if (NAV.anim) { NAV.anim = null; NAV.popped = null; changed(); } }
 
 // Open any record from anywhere ("live links"). Detail pages push; quick records open as sheets.

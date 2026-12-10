@@ -205,7 +205,7 @@ export function JobDetail({ id, back, backLabel, embedded }) {
 function TimeSheet({ close, j }) {
   const [v, setV] = useState({ memberId: S.member?.id || list('team')[0]?.id, hours: 1, date: isoDay(), note: '' });
   return <Sheet close={close} title="Log time" size="sm" done={() => { if (!(v.hours > 0)) return false; save('jobs', { id: j.id, time: [...(get('jobs', j.id).time || []), { ...v, hours: Number(v.hours), date: new Date(v.date + 'T12:00').toISOString() }], hours: round2(sum([...(j.time || []), v], (x) => +x.hours)) }, { note: `Logged ${v.hours} h on ${j.number}` }); toast('Time logged', { icon: 'clock' }); }} doneLabel="Save">
-    <div class="col gap12"><Field label="Who"><MemberChips single value={v.memberId} onChange={(x) => setV({ ...v, memberId: x })} /></Field><Field label="Hours"><Input type="number" min="0.25" step="0.25" value={v.hours} onChange={(x) => setV({ ...v, hours: x })} /></Field><Field label="Date"><Input type="date" value={v.date} onChange={(x) => setV({ ...v, date: x })} /></Field><Field label="Note"><Input value={v.note} onChange={(x) => setV({ ...v, note: x })} /></Field></div>
+    <div class="col gap12"><Field label="Who"><MemberChips single value={v.memberId} onChange={(x) => setV({ ...v, memberId: x })} /></Field><Field label="Hours"><Input type="number" stepper min="0.25" step="0.25" value={v.hours} onChange={(x) => setV({ ...v, hours: x })} /></Field><Field label="Date"><Input type="date" value={v.date} onChange={(x) => setV({ ...v, date: x })} /></Field><Field label="Note"><Input value={v.note} onChange={(x) => setV({ ...v, note: x })} /></Field></div>
   </Sheet>;
 }
 
@@ -237,7 +237,7 @@ function JobSheet({ close, id, init = {} }) {
       <Field label="Type"><Select value={v.type} onChange={set('type')} options={(s.jobTypes || []).map((t) => t.name)} /></Field>
       <Field label="Site"><Select value={v.siteId} onChange={set('siteId')} options={sites.map((x) => ({ value: x.id, label: `${x.name}${x.address ? ' · ' + x.address : ''}` }))} placeholder={sites.length ? 'Choose site' : 'No sites — add one to the customer'} /></Field>
       <Field label="Start"><Input type="datetime-local" value={toLocalInput(v.start)} onChange={(x) => set('start')(x ? new Date(x).toISOString() : null)} /></Field>
-      <Field label="Duration (hours)"><Input type="number" min="0.25" step="0.25" value={v.duration} onChange={set('duration')} /></Field>
+      <Field label="Duration (hours)"><Input type="number" stepper min="0.25" step="0.25" value={v.duration} onChange={set('duration')} /></Field>
       <Field label="Status"><Select value={v.status} onChange={set('status')} options={JOB_STATUSES.map((x) => x.name)} /></Field>
       <Field label="Priority"><Segmented block options={[{ value: 'low', label: 'Low' }, { value: 'normal', label: 'Normal' }, { value: 'high', label: 'High' }]} value={v.priority} onChange={set('priority')} /></Field>
       <Field label="Assign to" class="span2"><MemberChips value={v.assignees || []} onChange={set('assignees')} /></Field>

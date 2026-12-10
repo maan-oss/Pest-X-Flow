@@ -131,7 +131,7 @@ function ReportSheet({ close, jobId }) {
       <Field label={`Photos in the report · ${photos.filter((x) => x.f.report !== false).length} of ${photos.length}`} hint={photos.length ? 'Tap a photo to leave it out' : 'Add photos from the job’s Photos tab while you work'}>
         {photos.length ? <div class="ph-grid sm">{photos.map((x) => <PickTile f={x.f} on={x.f.report !== false} onClick={() => togglePhoto(x.i)} />)}</div> : <div class="card pad c1 muted">No photos on this job yet.</div>}
       </Field>
-      {cl.length > 0 && <div class="card pad row gap12"><Icon name="checkSquare" size={20} style="color:var(--accent)" /><span class="grow">Checklist</span><span class={`tnum ${done === cl.length ? '' : 'muted'}`}>{done} of {cl.length} done</span></div>}
+      {cl.length > 0 && <div class="card pad row gap12"><Icon name="checkSquare" size={20} style="color:var(--accent-ink)" /><span class="grow">Checklist</span><span class={`tnum ${done === cl.length ? '' : 'muted'}`}>{done} of {cl.length} done</span></div>}
       <Field label="Inspected by"><MemberChips single value={v.techId} onChange={set('techId')} /></Field>
       <Field label="Signature"><Signature value={v.signature} onChange={set('signature')} /></Field>
     </div>

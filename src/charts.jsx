@@ -1,6 +1,6 @@
 // Charts in the spirit of Swift Charts: quiet gridlines, monotone curves, rounded bars, lollipop selection.
 import { h } from 'preact';
-import { useState, useRef, useLayoutEffect, useEffect } from 'preact/hooks';
+import { useState, useRef, useLayoutEffect, useEffect, useMemo } from 'preact/hooks';
 import { compact } from './util.js';
 
 function useWidth() {
@@ -130,7 +130,15 @@ export function HBars({ data, format = compact, max: mx, onClick, share = true }
   </button>)}</div>;
 }
 
-export function Donut({ data, size = 168, sw = 22, label, value, format = compact }) {
+// when the slices' own colours cannot tell them apart (several share one, or they are all grey), use a palette that can
+const PAL = ['var(--accent)', 'var(--teal)', 'var(--orange)', 'var(--pink)', 'var(--green)', 'var(--purple)', 'var(--yellow)', 'var(--cyan)', 'var(--red)', 'var(--brown)'];
+const distinct = (data) => {
+  const cs = data.map((d) => d.c || ''), uniq = new Set(cs);
+  if (uniq.size >= Math.min(cs.length, 6) && !cs.every((c) => /gray|label|^$/.test(c))) return data;
+  return data.map((d, i) => ({ ...d, c: i < PAL.length ? PAL[i] : 'var(--gray)' }));
+};
+export function Donut({ data: data0, size = 168, sw = 22, label, value, format = compact }) {
+  const data = useMemo(() => distinct(data0), [data0]);
   const total = data.reduce((s, d) => s + d.v, 0) || 1;
   const r = (size - sw) / 2 - 3, C = 2 * Math.PI * r;
   const ref = useRef();

@@ -234,7 +234,7 @@ function CustomerSheet({ close, id, init = {}, noOpen }) {
       <Field label="Billing address" class="span2"><AddressField value={v.address} onChange={set('address')} /></Field>
       {!prev && <div class="span2 row" style="justify-content:space-between"><span class="sub">Also add this address as a service site</span><Toggle on={mkSite} onChange={setMkSite} label="Add as site" /></div>}
       <Field label="Lead source"><Select value={v.source} onChange={set('source')} placeholder="Unknown" options={s.leadSources || []} /></Field>
-      <Field label="Service every (months)" hint="Used for service reminders"><Input type="number" min="0" max="120" value={v.serviceIntervalMonths} onChange={set('serviceIntervalMonths')} inputmode="numeric" /></Field>
+      <Field label="Service every (months)" hint="Used for service reminders"><Input type="number" stepper min="0" max="120" value={v.serviceIntervalMonths} onChange={set('serviceIntervalMonths')} inputmode="numeric" /></Field>
       <Field label="Next service visit" class="span2" hint="Optional — overrides asset dates for a site visit reminder"><Input type="date" value={v.nextServiceAt ? isoDay(v.nextServiceAt) : ''} onChange={(x) => set('nextServiceAt')(x ? new Date(x + 'T09:00').toISOString() : null)} /></Field>
       <Field label="Tags" class="span2" hint="Separate with commas"><Input value={Array.isArray(v.tags) ? v.tags.join(', ') : v.tags} onChange={set('tags')} placeholder="e.g. Maintenance contract, VIP" /></Field>
       <Field label="Notes" class="span2"><TextArea value={v.notes} onChange={set('notes')} rows={3} /></Field>
@@ -291,9 +291,9 @@ function AssetSheet({ close, id, init = {} }) {
       <Field label="Make / model"><Input value={v.make} onChange={set('make')} /></Field>
       <Field label="Location on site"><Input value={v.location} onChange={set('location')} placeholder="e.g. Garage" /></Field>
       <Field label="Serial number"><Input value={v.serial} onChange={set('serial')} /></Field>
-      <Field label="Quantity"><Input type="number" min="1" value={v.quantity} onChange={set('quantity')} /></Field>
+      <Field label="Quantity"><Input type="number" stepper min="1" value={v.quantity} onChange={set('quantity')} /></Field>
       <Field label="Last serviced"><Input type="date" value={v.lastService ? isoDay(v.lastService) : ''} onChange={(x) => set('lastService')(x ? new Date(x + 'T09:00').toISOString() : null)} /></Field>
-      <Field label="Service every (months)"><Input type="number" min="1" max="120" value={v.serviceIntervalMonths} onChange={set('serviceIntervalMonths')} /></Field>
+      <Field label="Service every (months)"><Input type="number" stepper min="1" max="120" value={v.serviceIntervalMonths} onChange={set('serviceIntervalMonths')} /></Field>
       <Field label="Last result"><Segmented block options={['Pass', 'Fail', 'Not tested']} value={v.status} onChange={set('status')} /></Field>
       <Field label="Next due"><div class="input row" style="pointer-events:none"><span class="tnum">{nd ? fmt(nd) : '—'}</span></div></Field>
       <Field label="Notes" class="span2"><TextArea value={v.notes} onChange={set('notes')} rows={2} /></Field>

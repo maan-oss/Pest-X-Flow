@@ -85,7 +85,7 @@ function PickerSheet({ close, c, title, filter, allowNone, render: rnd, createLa
   return <Sheet close={close} title={title} doneLabel={null}>
     <Search value={q} onChange={setQ} autofocus placeholder={`Search ${NOUN[c]}s`} />
     <div class="list mt12">
-      {onCreate && <Row icon="plus" ic="var(--accent)" soft title={<span style="color:var(--accent)">{createLabel || `New ${NOUN[c]}`}</span>} onClick={async () => { const r = await onCreate(q); if (r) close(r.id); }} />}
+      {onCreate && <Row icon="plus" ic="var(--accent)" soft title={<span style="color:var(--accent-ink)">{createLabel || `New ${NOUN[c]}`}</span>} onClick={async () => { const r = await onCreate(q); if (r) close(r.id); }} />}
       {allowNone && <Row title={<span class="muted">None</span>} onClick={() => close('')} />}
       {rows.map((r) => rnd ? rnd(r, () => close(r.id)) : <Row wrap title={labelOf(c, r)} sub={r.address || r.email || r.role} onClick={() => close(r.id)} />)}
       {!rows.length && <div class="lr muted">No matches</div>}

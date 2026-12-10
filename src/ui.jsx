@@ -244,23 +244,33 @@ export function MenuButton({ items, icon = 'more', label = 'More', class: cls = 
 let TS = [];
 const tSubs = new Set();
 const setTS = (f) => { TS = f(TS); tSubs.forEach((x) => x()); };
+const TT = new Map();
+const arm = (id, ms) => { clearTimeout(TT.get(id)); TT.set(id, setTimeout(() => dismissToast(id), ms)); };
 export function toast(text, { icon = 'checkCircle', color = 'var(--green)', undo, action, duration = 2600 } = {}) {
   const id = uid();
-  setTS((t) => [...t.slice(-2), { id, text, icon, color, undo, action }]);
-  const t = setTimeout(() => dismissToast(id), undo || action ? 6000 : duration);
-  return () => { clearTimeout(t); dismissToast(id); };
+  // the same message twice in a row is one toast that stays up longer, not two stacked
+  const same = TS.find((x) => !x.out && x.text === text && !x.undo && !undo);
+  if (same) { setTS((t) => t.map((x) => (x.id === same.id ? { ...x, n: (x.n || 1) + 1 } : x))); arm(same.id, duration); return () => dismissToast(same.id); }
+  const live = TS.filter((x) => !x.out);
+  if (live.length >= 3) dismissToast(live[0].id);
+  setTS((t) => [...t, { id, text, icon, color, undo, action, ms: undo || action ? 6000 : duration }]);
+  arm(id, undo || action ? 6000 : duration);
+  return () => dismissToast(id);
 }
-function dismissToast(id) { setTS((t) => t.map((x) => (x.id === id ? { ...x, out: true } : x))); setTimeout(() => setTS((t) => t.filter((x) => x.id !== id)), 320); }
+function dismissToast(id) { clearTimeout(TT.get(id)); TT.delete(id); if (!TS.some((x) => x.id === id && !x.out)) return; setTS((t) => t.map((x) => (x.id === id ? { ...x, out: true } : x))); setTimeout(() => setTS((t) => t.filter((x) => x.id !== id)), 420); }
 export const toastError = (e) => { console.warn(e); toast(e instanceof ValidationError || e?.message ? e.message : 'Something went wrong', { icon: 'warn', color: 'var(--orange)', duration: 3600 }); };
 export function Toasts() {
   const [, f] = useState(0);
   useEffect(() => { const x = () => f((n) => n + 1); tSubs.add(x); return () => tSubs.delete(x); }, []);
+  // each toast sits in a slot that folds shut as it leaves, so the ones left glide together instead of jumping;
+  // pointing at a toast holds it on screen
   return <div class="toasts" role="status" aria-live="polite">{TS.map((t) => (
-    <div key={t.id} class={`toast ${t.out ? 'out' : ''}`} style={`--c:${t.color}`}>
-      <span class="tico"><Icon name={t.icon} size={20} sw={2} /></span><span class="tx">{t.text}</span>
+    <div key={t.id} class={`toast-w ${t.out ? 'out' : ''}`}><div class={`toast ${t.out ? 'out' : ''}`} style={`--c:${t.color}`}
+      onMouseEnter={() => { if (!t.out) clearTimeout(TT.get(t.id)); }} onMouseLeave={() => { if (!t.out) arm(t.id, 1800); }}>
+      <span class="tico"><Icon name={t.icon} size={20} sw={2} /></span><span class="tx">{t.text}</span>{t.n > 1 && <span key={t.n} class="toast-n num-pop">×{t.n}</span>}
       {t.undo && <button onClick={() => { t.undo(); dismissToast(t.id); }}>Undo</button>}
       {t.action && <button onClick={() => { t.action.fn(); dismissToast(t.id); }}>{t.action.label}</button>}
-    </div>))}</div>;
+    </div></div>))}</div>;
 }
 
 // ---------- Page ----------
