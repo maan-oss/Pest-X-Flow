@@ -1,10 +1,10 @@
 import { h, Fragment } from 'preact';
 import { useState, useMemo } from 'preact/hooks';
 import { S, useStore, list, get, save, remove, restore, can } from '../store.js';
-import { open, push, select, go } from '../nav.js';
+import { open, push, select, go, deselect } from '../nav.js';
 import { Icon } from '../icons.jsx';
 import { Page, usePanel, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, Search, Segmented, Row, Avatar, Pill, Empty, Ico, Card, Section, KV, MenuButton, present, toast, toastError, confirmBox, useForm, Toggle, Check, openMenu, IconGrid, Swatches, useLayout, FileThumb } from '../ui.jsx';
-import { Timeline, NoteBox, ELink, JobPill, QuotePill, InvPill, custIcon, assetType, Attachments, BulkBar, PickField, DateChip, jobType } from './common.jsx';
+import { Timeline, NoteBox, ELink, JobPill, QuotePill, InvPill, custIcon, assetType, Attachments, BulkBar, PickField, DateChip, jobType, DataTable } from './common.jsx';
 import { money, fmt, fmtDay, match, dayDiff, addMonths, telHref, by, colorFor, dueText, isoDay, sum, plural, addrMissing } from '../util.js';
 import { AddressField } from '../controls.jsx';
 import { startCall, composeSMS, composeEmail, recipientFor, phoneFor, fill, ctxFor } from '../comms.jsx';
@@ -37,6 +37,12 @@ export function CustomersRoot({ sel, layout }) {
   const selId = sel?.p?.id;
   const split = layout === 'desktop';
   const toggle = (id) => setBulk((b) => { const n = new Set(b); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const bulkEl = <BulkBar count={bulk?.size || 0} onClear={() => setBulk(null)} actions={[
+      { label: 'Email', icon: 'mail', onClick: () => { const to = [...bulk].map(recipientFor).filter(Boolean); composeEmail({ to: to[0], title: `Email ${plural(to.length, 'customer')}`, subject: '', body: '' }); } },
+      { label: 'Tag', icon: 'tag', onClick: () => present(TagSheet, { ids: [...bulk] }) },
+      { label: 'Export', icon: 'download', onClick: () => exportXLSX('Customers', CUST_COLS, [...bulk].map((id) => get('customers', id))) },
+      can('customers', 3) && { label: 'Delete', icon: 'trash', danger: true, onClick: async () => { if (await confirmBox({ title: `Delete ${bulk.size} customers?`, message: 'They move to Recently deleted.', ok: 'Delete', destructive: true })) { [...bulk].forEach((id) => remove('customers', id)); toast(`${bulk.size} deleted`, { icon: 'trash', color: 'var(--red)' }); setBulk(null); } } },
+    ].filter(Boolean)} />;
   const listEl = <>
     <div class="toolbar">
       <Search value={q} onChange={setQ} placeholder={custs.length > 1 ? `Search ${plural(custs.length, 'customer')}` : "Search customers"} />
@@ -54,17 +60,28 @@ export function CustomersRoot({ sel, layout }) {
         swipeLeft={[{ label: 'Call', icon: 'phone', c: 'var(--green)', onClick: () => startCall({ customerId: c.id }) }]}
         menu={() => custMenu(c)} />;
     })}</div> : <Empty icon="people" title={q ? 'No matches' : custs.length ? 'No customers here' : 'No customers yet'} message={!custs.length ? 'Add your first customer or import your list from Excel.' : 'Try a different search or filter.'} action={!custs.length && can('customers', 2) && <div class="row"><Btn kind="filled" icon="plus" onClick={() => editCustomer()}>New customer</Btn><Btn kind="gray" icon="importDoc" onClick={() => go('import')}>Import</Btn></div>} />}
-    <BulkBar count={bulk?.size || 0} onClear={() => setBulk(null)} actions={[
-      { label: 'Email', icon: 'mail', onClick: () => { const to = [...bulk].map(recipientFor).filter(Boolean); composeEmail({ to: to[0], title: `Email ${plural(to.length, 'customer')}`, subject: '', body: '' }); } },
-      { label: 'Tag', icon: 'tag', onClick: () => present(TagSheet, { ids: [...bulk] }) },
-      { label: 'Export', icon: 'download', onClick: () => exportXLSX('Customers', CUST_COLS, [...bulk].map((id) => get('customers', id))) },
-      can('customers', 3) && { label: 'Delete', icon: 'trash', danger: true, onClick: async () => { if (await confirmBox({ title: `Delete ${bulk.size} customers?`, message: 'They move to Recently deleted.', ok: 'Delete', destructive: true })) { [...bulk].forEach((id) => remove('customers', id)); toast(`${bulk.size} deleted`, { icon: 'trash', color: 'var(--red)' }); setBulk(null); } } },
-    ].filter(Boolean)} />
+    {bulkEl}
   </>;
   const actions = <>
     <MenuButton icon="sort" label="Sort and filter" items={() => [{ header: 'Sort by' }, ...[['name', 'Name'], ['recent', 'Recently added'], ['due', 'Service due'], ['owing', 'Amount owing']].map(([k, l]) => ({ label: l, checked: sort === k, onClick: () => setSort(k) })), { sep: true }, { header: 'Type' }, { label: 'All types', checked: !type, onClick: () => setType('') }, ...(S.settings?.customerTypes || []).map((t) => ({ label: t, checked: type === t, onClick: () => setType(t) })), { sep: true }, { label: bulk ? 'Done selecting' : 'Select', icon: 'checkCircle', onClick: () => setBulk(bulk ? null : new Set()) }, { label: 'Export to Excel', icon: 'download', onClick: () => exportXLSX('Customers', CUST_COLS, rows) }, { label: 'Export CSV', icon: 'table', onClick: () => exportCSV('Customers', CUST_COLS, rows) }]} />
     {can('customers', 2) && <IconBtn icon="plus" label="New customer" onClick={() => editCustomer()} />}
   </>;
+  // on a computer with nobody selected, customers are a table across the whole window; choosing one opens it beside the list
+  if (split && !(selId && get('customers', selId))) {
+    const cols = [
+      { key: 'name', label: 'Name', w: 'minmax(0,1.7fr)', sort: (c) => c.name.toLowerCase(), render: (c) => <><Ico name={custIcon(c)} c={c.color || colorFor(c.name)} soft /><div class="dt-s"><div class="dt-1">{c.name}</div><div class="dt-2">{[c.type, c.status === 'Lead' && 'Lead'].filter(Boolean).join(' · ')}</div></div></> },
+      { key: 'addr', label: 'Address', w: 'minmax(0,2fr)', render: (c) => <span class="ell dim">{c.address || '—'}</span> },
+      { key: 'phone', label: 'Phone', w: '128px', render: (c) => <span class="tnum">{c.mobile || c.phone || <span class="dim">—</span>}</span> },
+      { key: 'email', label: 'Email', w: 'minmax(0,1.5fr)', sort: (c) => (c.email || '~').toLowerCase(), render: (c) => <span class="ell dim">{c.email || '—'}</span> },
+      { key: 'due', label: 'Next service', w: '132px', sort: (c) => nextDue[c.id] || '9999', render: (c) => { const d = nextDue[c.id]; return d ? (dayDiff(d) < 0 ? <Pill c="var(--red)">Overdue</Pill> : <span class="tnum">{fmtDay(d)}</span>) : <span class="dim">—</span>; } },
+      { key: 'owing', label: 'Owing', w: '104px', align: 'r', sort: (c) => -(owing[c.id] || 0), render: (c) => (owing[c.id] > 0 ? <span class="tnum" style="color:var(--orange);font-weight:600">{money(owing[c.id], true)}</span> : <span class="dim">—</span>) },
+    ];
+    return <Page title="Customers" subtitle={rows.length === custs.length ? plural(custs.length, 'customer') : `${rows.length} of ${custs.length}`} actions={actions}>
+      <div class="toolbar dt-bar"><Search value={q} onChange={setQ} placeholder={custs.length > 1 ? `Search ${plural(custs.length, 'customer')}` : 'Search customers'} /><Segmented options={SEG} value={seg} onChange={setSeg} /><Select value={type} onChange={setType} placeholder="All types" options={S.settings?.customerTypes || []} /></div>
+      {rows.length ? <DataTable label="Customers" cols={cols} rows={rows} bulk={bulk} toggle={toggle} onRow={(c) => select('customer', { id: c.id })} menu={(c) => custMenu(c)} /> : <Empty icon="people" title={q ? 'No matches' : custs.length ? 'No customers here' : 'No customers yet'} message={!custs.length ? 'Add your first customer or import your list from Excel.' : 'Try a different search or filter.'} action={!custs.length && can('customers', 2) && <div class="row"><Btn kind="filled" icon="plus" onClick={() => editCustomer()}>New customer</Btn><Btn kind="gray" icon="importDoc" onClick={() => go('import')}>Import</Btn></div>} />}
+      {bulkEl}
+    </Page>;
+  }
   if (split) return <div class="split">
     <div class="split-list"><Page title="Customers" subtitle={`${custs.length} customer${custs.length === 1 ? "" : "s"}`} actions={actions}>{listEl}</Page></div>
     <div class="split-detail">{selId && get('customers', selId) ? <CustomerDetail id={selId} embedded key={selId} /> : <div class="split-empty"><div class="tc"><Icon name="people" size={44} /><div class="mt8 sub">Select a customer</div></div></div>}</div>
@@ -112,7 +129,7 @@ export function CustomerDetail({ id, back, backLabel, embedded }) {
   const last = lastServiceOf(id), next = nextServiceOf(id);
   const phone = phoneFor(id), email = recipientFor(id);
   const tabs = [{ value: 'overview', label: 'Overview' }, { value: 'sites', label: 'Sites & assets', count: assets.length || null }, { value: 'jobs', label: 'Jobs', count: jobs.length || null }, can('quotes') || can('invoices') ? { value: 'money', label: 'Quotes & invoices' } : null, { value: 'docs', label: 'Files & forms' }, { value: 'history', label: 'Timeline' }].filter(Boolean);
-  return <Page title={c.name} back={embedded ? null : back} backLabel={backLabel} noLT actions={<>{ed && <Btn kind="plain" onClick={() => editCustomer(id)}>Edit</Btn>}<MenuButton items={() => custMenu(c)} /></>}>
+  return <Page title={c.name} back={embedded ? null : back} backLabel={backLabel} noLT actions={<>{ed && <Btn kind="plain" onClick={() => editCustomer(id)}>Edit</Btn>}<MenuButton items={() => custMenu(c)} />{embedded && <IconBtn icon="x" label="Close and show all customers" onClick={() => deselect()} />}</>}>
     <div class="hero rise">
       <Ico name={custIcon(c)} c={c.color || colorFor(c.name)} size="xl" />
       <div class="grow" style="min-width:0">

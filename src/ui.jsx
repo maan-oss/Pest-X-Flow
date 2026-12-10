@@ -24,13 +24,25 @@ export const isTouch = () => matchMedia('(hover:none)').matches;
 let OV = [];
 const ovSubs = new Set();
 const setOV = (f) => { OV = f(OV); ovSubs.forEach((x) => x()); document.querySelector('.app')?.classList.toggle('sheet-open', OV.some((o) => o.sheet)); };
+// One of each popup. Asking again for one that is already up — a double tap, a held shortcut — gives back the one on
+// screen instead of stacking a second on top; a menu replaces whatever menu is open. A popup that is already on its
+// way out does not count, so its button can bring it straight back.
+const sig = (p) => { try { return JSON.stringify(p, (k, v) => (typeof v === 'function' ? 'ƒ' : v instanceof Element ? 'el' : v)); } catch { return null; } };
 export function present(Comp, props = {}, opt = {}) {
-  return new Promise((res) => {
-    const id = uid();
+  const s = opt.menu ? null : sig(props), same = s != null && OV.find((o) => o.Comp === Comp && !o.leaving && o.sig === s);
+  if (same) return same.promise;
+  if (opt.menu) OV.filter((o) => o.menu && !o.leaving).forEach((o) => o.close());
+  const id = uid(); let entry;
+  const promise = new Promise((res) => {
     const close = (v) => { setOV((o) => o.filter((x) => x.id !== id)); res(v); };
-    setOV((o) => [...o, { id, Comp, props, close, sheet: opt.sheet !== false && !opt.menu }]);
+    entry = { id, Comp, props, close, sig: s, menu: !!opt.menu, sheet: opt.sheet !== false && !opt.menu };
   });
+  entry.promise = promise; setOV((o) => [...o, entry]);
+  return promise;
 }
+/** A popup calls this as it starts to close, so asking for it again opens a fresh one. */
+export const leaving = (close) => { const o = OV.find((x) => x.close === close); if (o) o.leaving = true; };
+export const popupOpen = (Comp) => OV.some((o) => !o.leaving && (!Comp || o.Comp === Comp));
 export function Overlays() {
   const [, f] = useState(0);
   useEffect(() => { const x = () => f((n) => n + 1); ovSubs.add(x); return () => ovSubs.delete(x); }, []);
@@ -58,7 +70,7 @@ export function Sheet({ close, title, children, footer, cancel = 'Cancel', done,
   const ref = useRef(), ovRef = useRef(), dimRef = useRef(), mo = useRef(null), gone = useRef(false);
   const [closing, setClosing] = useState(false);
   const finish = useCallback((v) => {
-    if (gone.current) return; gone.current = true; setClosing(true);
+    if (gone.current) return; gone.current = true; setClosing(true); leaving(close);
     const t = setTimeout(() => close(v), 1400 / (window.__ts || 1)); const end = () => { clearTimeout(t); close(v); };
     mo.current ? mo.current.close(end) : end();
   }, [close]);
@@ -107,7 +119,7 @@ export function Sheet({ close, title, children, footer, cancel = 'Cancel', done,
 function AlertBox({ close, title, message, actions, soft }) {
   const ref = useRef(), am = useRef(), done = useRef(false), drag = useRef(null);
   const [closing, setClosing] = useState(false);
-  const finish = useCallback((v) => { if (done.current) return; done.current = true; setClosing(true); const t = setTimeout(() => close(v), 600); am.current ? am.current.close(() => { clearTimeout(t); close(v); }) : close(v); }, [close]);
+  const finish = useCallback((v) => { if (done.current) return; done.current = true; setClosing(true); leaving(close); const t = setTimeout(() => close(v), 600); am.current ? am.current.close(() => { clearTimeout(t); close(v); }) : close(v); }, [close]);
   useEsc(() => finish(false), ref);
   useLayoutEffect(() => { am.current = alertMotion(ref.current); am.current.open(); }, []);
   useEffect(() => { setTimeout(() => { if (kbdMode()) ref.current?.querySelector('button.primary,button.destructive,button')?.focus(); }, 40); }, []);
@@ -141,7 +153,7 @@ function MenuLayer({ close, items, x, y, anchor, press }) {
   const [closing, setClosing] = useState(false);
   const tRef = useRef(0);
   const finish = useCallback((after) => {
-    if (done.current) return; done.current = true; setClosing(true); drag.current = null;
+    if (done.current) return; done.current = true; setClosing(true); leaving(close); drag.current = null;
     tRef.current = setTimeout(() => { mm.current?.restore?.(); close(); }, 900 / (window.__ts || 1)); const end = () => { clearTimeout(tRef.current); close(); };
     mm.current ? mm.current.close(end) : end(); if (after) setTimeout(after, 10);
   }, [close]);

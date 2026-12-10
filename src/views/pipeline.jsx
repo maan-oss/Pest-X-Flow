@@ -4,7 +4,7 @@ import { S, useStore, list, get, save, remove, restore, can, logEvent } from '..
 import { registerOpener, open } from '../nav.js';
 import { Icon, ICON_CHOICES } from '../icons.jsx';
 import { Page, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, NumInput, Slider, Segmented, Row, Avatar, Pill, Empty, Ico, Section, MenuButton, present, toast, confirmBox, useForm, openMenu, Swatches, IconGrid, chooseBox, useLayout } from '../ui.jsx';
-import { ELink, PickField, MemberChips, member, Timeline, Attachments } from './common.jsx';
+import { ELink, PickField, MemberChips, member, Timeline, Attachments, useBoardFit, dragScroll } from './common.jsx';
 import { HBars, BarChart, Ticker } from '../charts.jsx';
 import { money, compact, fmt, fmtDay, dayDiff, by, isoDay, addDays, sum, uid, isEmail, round2, monthKey, addMonths } from '../util.js';
 import { newQuote, newInvoice } from './money.jsx';
@@ -38,12 +38,13 @@ export function PipelineRoot() {
       <div class="card stat"><div class="sl"><Icon name="star" size={16} />Win rate</div><div class="sv"><Ticker value={winRate * 100} format={(v) => Math.round(v) + '%'} /></div><div class="sd">{won.length} won · {lost.length} lost</div></div>
       <div class="card stat"><div class="sl"><Icon name="chart" size={16} />Avg won deal</div><div class="sv">{compact(won.length ? sum(won, (d) => d.value) / won.length : 0)}</div><div class="sd">{money(sum(won, (d) => d.value), true)} won total</div></div>
     </div>
-    <div class="toolbar mt16"><Segmented options={[{ value: 'board', label: 'Board' }, { value: 'insights', label: 'Insights' }]} value={mode} onChange={setMode} /><span class="c1 muted hide-phone">{L === 'phone' ? 'Touch and hold a card to move it' : 'Drag cards between stages'}</span></div>
-    {mode === 'board' ? <Board p={p} deals={deals} /> : <Insights p={p} deals={deals} />}
+    <div class="toolbar mt16"><Segmented options={[{ value: 'board', label: 'Board' }, { value: 'insights', label: 'Insights' }]} value={mode} onChange={setMode} /><span class="c1 muted hide-phone">Drag cards between stages</span></div>
+    {mode === 'board' ? (L === 'phone' ? <StageList p={p} deals={deals} /> : <Board p={p} deals={deals} />) : <Insights p={p} deals={deals} />}
   </Page>;
 }
 function Board({ p, deals }) {
   const [over, setOver] = useState(null);
+  const fit = useBoardFit(p.stages.length);
   const d0 = useRef(null), ghost = useRef(), lp = useRef();
   const prevent = (e) => e.preventDefault();
   const begin = (d) => {
@@ -66,7 +67,7 @@ function Board({ p, deals }) {
     ghost.current.style.left = e.clientX - d.ox + 'px'; ghost.current.style.top = e.clientY - d.oy + 'px';
     const col = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.dataset?.stage);
     setOver(col?.dataset.stage || null);
-    const k = document.querySelector('.kanban'); if (k) { const r = k.getBoundingClientRect(); if (e.clientX > r.right - 40) k.scrollLeft += 12; if (e.clientX < r.left + 40) k.scrollLeft -= 12; }
+    dragScroll(d.el, e.clientY);
   };
   const up = () => {
     clearTimeout(lp.current);
@@ -77,7 +78,7 @@ function Board({ p, deals }) {
     if (over && over !== d.deal.stageId) moveDeal(d.deal, over);
     setOver(null);
   };
-  return <div class="kanban">{p.stages.map((s) => {
+  return <div class="kanban fit" ref={fit}>{p.stages.map((s) => {
     const items = deals.filter((d) => d.stageId === s.id).sort(by((d) => d.updatedAt, -1));
     return <div class={`kcol ${over === s.id ? 'over' : ''}`} data-stage={s.id}>
       <div class="kcol-h"><span class="dot" style={`--c:${s.color}`} />{s.name}<span class="tot">{compact(sum(items, (d) => d.value))}</span></div>
@@ -89,6 +90,36 @@ function Board({ p, deals }) {
       {can('pipeline', 2) && !s.won && !s.lost && <button class="btn plain sm" style="justify-content:flex-start" onClick={() => editDeal(null, { pipelineId: p.id, stageId: s.id })}><Icon name="plus" size={15} />Add deal</button>}
     </div>;
   })}</div>;
+}
+// On a phone the pipeline is one stage at a time: a strip of stages across the top, that stage's deals as a full-width
+// list under it. Swipe sideways to step through the stages; touch and hold a deal to move it.
+function StageList({ p, deals }) {
+  const [sid, setSid] = useState(() => (p.stages.find((s) => deals.some((d) => d.stageId === s.id)) || p.stages[0])?.id);
+  const idx = Math.max(0, p.stages.findIndex((s) => s.id === sid)), s = p.stages[idx];
+  const [dir, setDir] = useState(0);
+  const strip = useRef(), t0 = useRef(null), lp = useRef();
+  const to = (i) => { if (i < 0 || i >= p.stages.length || i === idx) return; setDir(i > idx ? 1 : -1); setSid(p.stages[i].id); };
+  useEffect(() => { strip.current?.querySelector('[aria-selected="true"],.on')?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }, [sid]);
+  if (!s) return null;
+  const items = deals.filter((d) => d.stageId === s.id).sort(by((d) => d.updatedAt, -1));
+  const count = (st) => deals.filter((d) => d.stageId === st.id).length;
+  const hold = (e, d) => { const t = e.touches[0], x = t.clientX, y = t.clientY; lp.current = setTimeout(() => { lp.current = 'fired'; navigator.vibrate?.(8); openMenu({ clientX: x, clientY: y }, dealMenu(d)); }, 480); };
+  const letGo = () => { if (lp.current !== 'fired') clearTimeout(lp.current); };
+  return <>
+    <div class="seg-scroll mb12" ref={strip}><Segmented options={p.stages.map((x) => ({ value: x.id, label: x.name, count: count(x) || undefined }))} value={s.id} onChange={(v) => to(p.stages.findIndex((x) => x.id === v))} /></div>
+    <div class={`kstage ${dir > 0 ? 'fwd' : dir < 0 ? 'back' : ''}`} key={s.id}
+      onTouchStart={(e) => { const t = e.touches[0]; t0.current = { x: t.clientX, y: t.clientY }; }}
+      onTouchEnd={(e) => { const a = t0.current, t = e.changedTouches[0]; t0.current = null; if (!a || lp.current === 'fired') return; const dx = t.clientX - a.x, dy = t.clientY - a.y; if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.8) to(idx + (dx < 0 ? 1 : -1)); }}>
+      <div class="kstage-h"><span class="dot" style={`--c:${s.color}`} /><span class="grow">{items.length ? `${items.length} deal${items.length > 1 ? 's' : ''}` : 'No deals'}</span><span class="tnum">{money(sum(items, (d) => d.value), true)}</span></div>
+      {items.map((d) => { const c = get('customers', d.customerId); const late = d.followUpAt && dayDiff(d.followUpAt) <= 0 && !s.won && !s.lost; return <button class="kcard" key={d.id} onClick={() => { if (lp.current === 'fired') { lp.current = null; return; } editDeal(d.id); }}
+        onTouchStart={(e) => hold(e, d)} onTouchMove={letGo} onTouchEnd={letGo} onContextMenu={(e) => { e.preventDefault(); if (lp.current !== 'fired') openMenu(e, dealMenu(d)); }}>
+        <div class="row" style="align-items:flex-start;gap:10px"><div class="grow" style="min-width:0"><div style="font-weight:600;font-size:16px;line-height:1.3">{d.title}</div><div class="sub muted ellip" style="margin-top:3px">{c?.name || d.contactName || 'No contact'}{d.source ? ` · ${d.source}` : ''}</div></div>{member(d.ownerId) && <Avatar name={member(d.ownerId).name} c={member(d.ownerId).color} size={26} />}</div>
+        <div class="row" style="justify-content:space-between;margin-top:12px"><span class="tnum" style="font-weight:650;font-size:17px">{money(d.value, true)}</span><span class="row" style="gap:6px">{late && <Pill c="var(--orange)">Follow up</Pill>}{d.expectedClose && <span class="c1 muted">{fmtDay(d.expectedClose)}</span>}</span></div>
+      </button>; })}
+      {can('pipeline', 2) && !s.won && !s.lost && <Btn kind="gray" icon="plus" block onClick={() => editDeal(null, { pipelineId: p.id, stageId: s.id })}>Add deal to {s.name}</Btn>}
+      <div class="kstage-nav"><button class="link" disabled={idx === 0} onClick={() => to(idx - 1)}><Icon name="chevL" size={14} sw={2.4} />{p.stages[idx - 1]?.name || ''}</button><span class="c1 faint">{idx + 1} of {p.stages.length}</span><button class="link" disabled={idx === p.stages.length - 1} onClick={() => to(idx + 1)}>{p.stages[idx + 1]?.name || ''}<Icon name="chevR" size={14} sw={2.4} /></button></div>
+    </div>
+  </>;
 }
 export async function moveDeal(d, stageId) {
   const p = get('pipelines', d.pipelineId); const s = p.stages.find((x) => x.id === stageId);

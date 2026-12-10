@@ -23,6 +23,8 @@ export const stack = () => (NAV.stacks[NAV.tab] ||= []);
 export function push(v, p = {}) { stack().push({ v, p, k: Math.random().toString(36).slice(2) }); NAV.anim = 'push'; changed(); }
 export function pop() { const s = stack(); if (!s.length) return; NAV.popped = s.pop(); NAV.anim = 'pop'; changed(); }
 export function select(v, p = {}) { const s = stack(); NAV.stacks[NAV.tab] = [{ v, p, k: Math.random().toString(36).slice(2) }]; NAV.anim = s.length ? null : 'push'; changed(); }
+/** Clears a split view's selection: back to the full-width list. */
+export function deselect() { if (!stack().length) return; NAV.stacks[NAV.tab] = []; NAV.anim = null; changed(); }
 export function clearAnim() { if (NAV.anim) { NAV.anim = null; NAV.popped = null; changed(); } }
 
 // Open any record from anywhere ("live links"). Detail pages push; quick records open as sheets.

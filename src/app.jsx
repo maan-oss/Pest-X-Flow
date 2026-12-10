@@ -3,7 +3,7 @@ import { useState, useEffect, useRef, useMemo, useLayoutEffect } from 'preact/ho
 import { S, boot, useStore, list, get, can, save, saveSettings, savePrefs, events, onError, resolveMember, labelOf } from './store.js';
 import { NAV, initNav, go, push, pop, onNav, stack, clearAnim, SPLIT, open, setLayoutRef } from './nav.js';
 import { Icon, APP_ICON , WORDMARK } from './icons.jsx';
-import { useLayout, Overlays, Toasts, toast, present, Sheet, Btn, Field, Input, Select, Avatar, openMenu, Search, Ico, Pill, Empty, confirmBox, TooltipLayer } from './ui.jsx';
+import { useLayout, Overlays, Toasts, toast, present, Sheet, Btn, Field, Input, Select, Avatar, openMenu, Search, Ico, Pill, Empty, confirmBox, TooltipLayer, leaving } from './ui.jsx';
 import { initLiquid, TabPhysics, Spring } from './liquid.js';
 import { match, hashPin, uid, fmtDay, money, sleep } from './util.js';
 import { DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_PIPELINES, DEFAULT_FOLDERS, DEFAULT_FORMS, DEFAULT_PRICEBOOK } from './defaults.js';
@@ -194,6 +194,13 @@ export function openPalette(q = '') {
   }
   return present(Palette, { q }, { sheet: false });
 }
+// ⌘K is a switch: it opens search, and closes it if it is already open. It stays out of the way of a sheet or an alert.
+let paletteOff = null;
+function togglePalette() {
+  if (paletteOff) return paletteOff();
+  if (document.querySelector('.overlay')) return;
+  openPalette();
+}
 function Palette({ close, q: q0 }) {
   const [q, setQ] = useState(q0);
   const touch = matchMedia('(pointer:coarse)').matches;
@@ -201,7 +208,9 @@ function Palette({ close, q: q0 }) {
   const [closing, setClosing] = useState(false);
   const inp = useRef();
   useEffect(() => { const t = setTimeout(() => inp.current?.focus({ preventScroll: true }), 30); return () => clearTimeout(t); }, []);
-  const done = (fn) => { setClosing(true); setTimeout(() => { close(); fn?.(); }, 140); };
+  const gone = useRef(false);
+  const done = (fn) => { if (gone.current) return; gone.current = true; paletteOff = null; setClosing(true); leaving(close); setTimeout(() => { close(); fn?.(); }, 140); };
+  useEffect(() => { paletteOff = () => done(); return () => { paletteOff = null; }; }, []);
   const res = useMemo(() => {
     const out = [];
     const add = (group, arr) => arr.length && out.push({ group, arr });
@@ -393,7 +402,7 @@ function App() {
     let g = 0;
     const k = (e) => {
       const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); return; }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!e.repeat) togglePalette(); return; }
       if ((e.metaKey || e.ctrlKey) && e.key === '\\') { e.preventDefault(); setSbHidden((x) => !x); return; }
       if (typing || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.overlay,.menu-layer')) return;
       if (e.key === '/') { e.preventDefault(); openPalette(); }

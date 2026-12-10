@@ -4,7 +4,7 @@ import { S, useStore, list, get, save, remove, restore, can, nextNumber, logEven
 import { open, push, registerOpener, pop } from '../nav.js';
 import { Icon , APP_ICON } from '../icons.jsx';
 import { Page, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, NumInput, Search, Segmented, Row, Avatar, Pill, Empty, Ico, Section, KV, MenuButton, present, toast, toastError, confirmBox, useForm, Check, openMenu, Toggle, Drop, uploadFiles, FileThumb, useLayout } from '../ui.jsx';
-import { ELink, QuotePill, InvPill, PickField, BulkBar, DateChip, member, Attachments } from './common.jsx';
+import { ELink, QuotePill, InvPill, PickField, BulkBar, DateChip, member, Attachments, DataTable } from './common.jsx';
 import { AreaChart, Donut, BarChart, Ticker, Spark } from '../charts.jsx';
 import { money, compact, fmt, fmtDay, match, dayDiff, by, isoDay, addDays, sum, round2, totals, uid, monthKey, addMonths, groupBy, debounce, startOfMonth } from '../util.js';
 import { invStatus, invBalance, invTotal, invPaid, quoteTotal } from '../automation.js';
@@ -54,6 +54,7 @@ export async function printDoc(kind, rec) {
 const QCOLS = [{ label: 'Quote', key: 'number' }, { label: 'Customer', get: (q) => get('customers', q.customerId)?.name, w: 28 }, { label: 'Title', key: 'title', w: 32 }, { label: 'Status', key: 'status' }, { label: 'Issued', get: (q) => fmt(q.issueDate) }, { label: 'Expires', get: (q) => fmt(q.expiryDate) }, { label: 'Total', get: (q) => quoteTotal(q), r: 1 }];
 export function QuotesRoot() {
   const st = useStore();
+  const desk = useLayout() === 'desktop';
   const [q, setQ] = useState(''), [seg, setSeg] = useState('open');
   const all = list('quotes');
   const rows = useMemo(() => all.filter((x) => match(q, x.number, x.title, get('customers', x.customerId)?.name) && (seg === 'all' || (seg === 'open' ? ['Draft', 'Sent'].includes(x.status) : seg === 'closed' ? ['Declined', 'Expired'].includes(x.status) : x.status === seg))).sort(by((x) => x.issueDate, -1)), [st.version, q, seg]);
@@ -66,9 +67,16 @@ export function QuotesRoot() {
       <div class="card stat"><div class="sl"><Icon name="target" size={16} />Conversion</div><div class="sv"><Ticker value={conv * 100} format={(v) => Math.round(v) + '%'} /></div><div class="sd">{all.filter((x) => x.status === 'Accepted').length} accepted</div></div>
       <div class="card stat hide-phone"><div class="sl"><Icon name="quote" size={16} />Average quote</div><div class="sv">{compact(all.length ? sum(all, quoteTotal) / all.length : 0)}</div><div class="sd">{all.length} quotes total</div></div>
     </div>
+    {desk ? <div class="toolbar dt-bar mt24"><Search value={q} onChange={setQ} placeholder="Search quotes" /><Segmented options={[{ value: 'open', label: 'Open' }, { value: 'Accepted', label: 'Accepted' }, { value: 'closed', label: 'Declined & expired' }, { value: 'all', label: 'All' }]} value={seg} onChange={setSeg} /></div> : <>
     <div class="toolbar mt24"><Search value={q} onChange={setQ} placeholder="Search quotes" /></div>
-    <div class="seg-scroll mb16"><Segmented options={[{ value: 'open', label: 'Open' }, { value: 'Accepted', label: 'Accepted' }, { value: 'closed', label: 'Declined & expired' }, { value: 'all', label: 'All' }]} value={seg} onChange={setSeg} /></div>
-    {rows.length ? <div class="list" key={seg}>{rows.map((x) => { const c = get('customers', x.customerId); return <Row icon="quote" ic="var(--blue)" soft title={c?.name || 'Customer'} sub={`${x.number} · ${x.title || 'Quote'}`} detail={<><span class="tnum" style="font-weight:600;color:var(--label)">{money(quoteTotal(x))}</span><QuotePill s={x.status} /><span class="c1 muted nw">{fmtDay(x.issueDate)}</span></>} chevron onClick={() => open('quotes', x.id)}
+    <div class="seg-scroll mb16"><Segmented options={[{ value: 'open', label: 'Open' }, { value: 'Accepted', label: 'Accepted' }, { value: 'closed', label: 'Declined & expired' }, { value: 'all', label: 'All' }]} value={seg} onChange={setSeg} /></div></>}
+    {rows.length && desk ? <DataTable label="Quotes" rows={rows} onRow={(x) => open('quotes', x.id)} menu={(x) => quoteMenu(x)} cols={[
+      { key: 'no', label: 'Quote', w: 'minmax(0,2.2fr)', sort: (x) => x.number || '', render: (x) => <><Ico name="quote" c="var(--blue)" soft /><div class="dt-s"><div class="dt-1">{x.title || 'Quote'}</div><div class="dt-2 tnum">{x.number}</div></div></> },
+      { key: 'cust', label: 'Customer', w: 'minmax(0,1.6fr)', sort: (x) => (get('customers', x.customerId)?.name || '~').toLowerCase(), render: (x) => <span class="ell">{get('customers', x.customerId)?.name || 'Customer'}</span> },
+      { key: 'date', label: 'Issued', w: '128px', sort: (x) => x.issueDate || '', render: (x) => <span class="tnum dim">{fmtDay(x.issueDate)}</span> },
+      { key: 'status', label: 'Status', w: '120px', sort: (x) => x.status || '', render: (x) => <QuotePill s={x.status} /> },
+      { key: 'total', label: 'Total', w: '120px', align: 'r', sort: (x) => quoteTotal(x), render: (x) => <span class="tnum" style="font-weight:600">{money(quoteTotal(x))}</span> },
+    ]} /> : rows.length ? <div class="list" key={seg}>{rows.map((x) => { const c = get('customers', x.customerId); return <Row icon="quote" ic="var(--blue)" soft title={c?.name || 'Customer'} sub={`${x.number} · ${x.title || 'Quote'}`} detail={<><span class="tnum" style="font-weight:600;color:var(--label)">{money(quoteTotal(x))}</span><QuotePill s={x.status} /><span class="c1 muted nw">{fmtDay(x.issueDate)}</span></>} chevron onClick={() => open('quotes', x.id)}
       swipe={[{ label: 'Email', icon: 'mail', c: 'var(--blue)', onClick: () => sendDoc('quote', x) }, { label: 'PDF', icon: 'printer', c: 'var(--gray)', onClick: () => printDoc('quote', x) }]} menu={() => quoteMenu(x)} />; })}</div>
       : <Empty icon="quote" title={all.length ? 'No quotes here' : 'No quotes yet'} message="Build a quote from your price book in under a minute." action={can('quotes', 2) && <Btn kind="filled" icon="plus" onClick={() => newQuote()}>New quote</Btn>} />}
   </Page>;
@@ -87,6 +95,7 @@ function quoteMenu(x) {
 const ICOLS = [{ label: 'Invoice', key: 'number' }, { label: 'Customer', get: (i) => get('customers', i.customerId)?.name, w: 28 }, { label: 'Status', get: invStatus }, { label: 'Issued', get: (i) => fmt(i.issueDate) }, { label: 'Due', get: (i) => fmt(i.dueDate) }, { label: 'Total', get: invTotal, r: 1 }, { label: 'Paid', get: invPaid, r: 1 }, { label: 'Balance', get: invBalance, r: 1 }];
 export function InvoicesRoot() {
   const st = useStore();
+  const desk = useLayout() === 'desktop';
   const [q, setQ] = useState(''), [seg, setSeg] = useState('unpaid'), [bulk, setBulk] = useState(null);
   const all = list('invoices');
   const stat = useMemo(() => Object.fromEntries(all.map((i) => [i.id, invStatus(i)])), [st.version]);
@@ -105,9 +114,17 @@ export function InvoicesRoot() {
       <div class="card stat"><div class="sl"><Icon name="checkCircle" size={16} />Paid this month</div><div class="sv"><Ticker value={paidMonth} format={compact} /></div><div class="sd">{fmt(new Date(), 'my')}</div></div>
       <div class="card stat"><div class="sl"><Icon name="clock" size={16} />Avg days to pay</div><div class="sv"><Ticker value={days.length ? sum(days) / days.length : 0} format={(v) => Math.round(v) + ''} /></div><div class="sd">Across {days.length} paid</div></div>
     </div>
+    {desk ? <div class="toolbar dt-bar mt24"><Search value={q} onChange={setQ} placeholder="Search invoices" /><Segmented options={[{ value: 'unpaid', label: 'Unpaid' }, { value: 'Overdue', label: 'Overdue' }, { value: 'Paid', label: 'Paid' }, { value: 'Draft', label: 'Drafts' }, { value: 'all', label: 'All' }]} value={seg} onChange={setSeg} /></div> : <>
     <div class="toolbar mt24"><Search value={q} onChange={setQ} placeholder="Search invoices" /></div>
-    <div class="seg-scroll mb16"><Segmented options={[{ value: 'unpaid', label: 'Unpaid' }, { value: 'Overdue', label: 'Overdue' }, { value: 'Paid', label: 'Paid' }, { value: 'Draft', label: 'Drafts' }, { value: 'all', label: 'All' }]} value={seg} onChange={setSeg} /></div>
-    {rows.length ? <div class="list" key={seg}>{rows.map((x) => { const c = get('customers', x.customerId), s = stat[x.id]; return <Row lead={bulk ? <Check on={bulk.has(x.id)} onChange={() => toggle(x.id)} label="Select" /> : null} icon="receipt" ic={s === 'Overdue' ? 'var(--red)' : s === 'Paid' ? 'var(--green)' : 'var(--purple)'} soft title={c?.name || 'Customer'} sub={`${x.number} · ${s === 'Paid' ? `Paid ${fmtDay(x.payments?.at(-1)?.date)}` : `Due ${fmtDay(x.dueDate)}${x.chaseLog?.length ? ` · reminded ${x.chaseLog.length}×` : ''}`}`}
+    <div class="seg-scroll mb16"><Segmented options={[{ value: 'unpaid', label: 'Unpaid' }, { value: 'Overdue', label: 'Overdue' }, { value: 'Paid', label: 'Paid' }, { value: 'Draft', label: 'Drafts' }, { value: 'all', label: 'All' }]} value={seg} onChange={setSeg} /></div></>}
+    {rows.length && desk ? <DataTable label="Invoices" rows={rows} bulk={bulk} toggle={toggle} onRow={(x) => open('invoices', x.id)} menu={(x) => invMenu(x)} cols={[
+      { key: 'no', label: 'Invoice', w: 'minmax(0,1.9fr)', sort: (x) => x.number || '', render: (x) => { const s = stat[x.id]; return <><Ico name="receipt" c={s === 'Overdue' ? 'var(--red)' : s === 'Paid' ? 'var(--green)' : 'var(--purple)'} soft /><div class="dt-s"><div class="dt-1 tnum">{x.number}</div><div class="dt-2">{x.title || (x.chaseLog?.length ? `Reminded ${x.chaseLog.length}×` : 'Invoice')}</div></div></>; } },
+      { key: 'cust', label: 'Customer', w: 'minmax(0,1.7fr)', sort: (x) => (get('customers', x.customerId)?.name || '~').toLowerCase(), render: (x) => <span class="ell">{get('customers', x.customerId)?.name || 'Customer'}</span> },
+      { key: 'issued', label: 'Issued', w: '118px', sort: (x) => x.issueDate || '', render: (x) => <span class="tnum dim">{fmtDay(x.issueDate)}</span> },
+      { key: 'due', label: 'Due', w: '118px', sort: (x) => x.dueDate || '', render: (x) => <span class="tnum dim">{stat[x.id] === 'Paid' ? `Paid ${fmtDay(x.payments?.at(-1)?.date)}` : fmtDay(x.dueDate)}</span> },
+      { key: 'status', label: 'Status', w: '118px', sort: (x) => stat[x.id] || '', render: (x) => <InvPill s={stat[x.id]} /> },
+      { key: 'bal', label: 'Balance', w: '120px', align: 'r', sort: (x) => (stat[x.id] === 'Paid' ? 0 : invBalance(x)), render: (x) => <div class="dt-s" style="text-align:right"><div class="tnum" style="font-weight:600">{money(stat[x.id] === 'Paid' ? invTotal(x) : invBalance(x))}</div>{stat[x.id] === 'Part paid' && <div class="dt-2 tnum">of {money(invTotal(x))}</div>}</div> },
+    ]} /> : rows.length ? <div class="list" key={seg}>{rows.map((x) => { const c = get('customers', x.customerId), s = stat[x.id]; return <Row lead={bulk ? <Check on={bulk.has(x.id)} onChange={() => toggle(x.id)} label="Select" /> : null} icon="receipt" ic={s === 'Overdue' ? 'var(--red)' : s === 'Paid' ? 'var(--green)' : 'var(--purple)'} soft title={c?.name || 'Customer'} sub={`${x.number} · ${s === 'Paid' ? `Paid ${fmtDay(x.payments?.at(-1)?.date)}` : `Due ${fmtDay(x.dueDate)}${x.chaseLog?.length ? ` · reminded ${x.chaseLog.length}×` : ''}`}`}
       detail={<><span class="tnum" style="font-weight:600;color:var(--label)">{money(s === 'Paid' ? invTotal(x) : invBalance(x))}</span><InvPill s={s} /></>} chevron={!bulk} onClick={() => (bulk ? toggle(x.id) : open('invoices', x.id))}
       swipe={[{ label: 'Email', icon: 'mail', c: 'var(--blue)', onClick: () => sendDoc('invoice', x) }, { label: 'PDF', icon: 'printer', c: 'var(--gray)', onClick: () => printDoc('invoice', x) }]} swipeLeft={s !== 'Paid' && can('invoices', 2) ? [{ label: 'Paid', icon: 'dollar', c: 'var(--green)', onClick: () => recordPayment(x) }] : null} menu={() => invMenu(x)} />; })}</div>
       : <Empty icon="receipt" title={all.length ? 'Nothing here' : 'No invoices yet'} message="Complete a job and invoice it in one tap." action={can('invoices', 2) && <Btn kind="filled" icon="plus" onClick={() => newInvoice()}>New invoice</Btn>} />}

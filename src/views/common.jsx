@@ -1,9 +1,9 @@
 import { h, Fragment } from 'preact';
-import { useState, useMemo, useRef } from 'preact/hooks';
+import { useState, useMemo, useRef, useLayoutEffect } from 'preact/hooks';
 import { S, useStore, list, get, save, events, labelOf, NOUN, can, logEvent } from '../store.js';
 import { open } from '../nav.js';
 import { Icon } from '../icons.jsx';
-import { Sheet, Btn, Search, Row, Avatar, Check, Drop, FileThumb, uploadFiles, Empty, Pill, Input, present, toast, IconBtn } from '../ui.jsx';
+import { Sheet, Btn, Search, Row, Avatar, Check, Drop, FileThumb, uploadFiles, Empty, Pill, Input, present, toast, IconBtn, openMenu } from '../ui.jsx';
 import { rel, fmt, match, money, fmtDay, colorFor } from '../util.js';
 import { JOB_STATUSES, QUOTE_STATUSES, INVOICE_STATUSES } from '../defaults.js';
 
@@ -114,3 +114,44 @@ export function BulkBar({ count, actions, onClear }) {
 }
 export const DateChip = ({ d, overdueRed = true }) => { if (!d) return null; const late = overdueRed && new Date(d) < new Date(new Date().setHours(0, 0, 0, 0)); return <span class="c1 tnum" style={late ? 'color:var(--red);font-weight:600' : 'color:var(--label2)'}>{fmtDay(d)}</span>; };
 export { colorFor };
+
+// ---------- Desktop table ----------
+// On a computer a list is a table: one line per record across the whole window, with columns you can sort by.
+// cols: [{ key, label, w (a grid track), render(row), sort(row), align: 'r' }]
+export function DataTable({ cols, rows, onRow, menu, bulk, toggle, label }) {
+  const [sort, setSort] = useState(null);
+  const sorted = useMemo(() => {
+    const c = sort && cols.find((x) => x.key === sort.k); if (!c?.sort) return rows;
+    return [...rows].sort((a, b) => { const x = c.sort(a), y = c.sort(b); return (x < y ? -1 : x > y ? 1 : 0) * sort.dir; });
+  }, [rows, sort]);
+  const tpl = (bulk ? '28px ' : '') + cols.map((c) => c.w || 'minmax(0,1fr)').join(' ');
+  const flip = (k) => setSort((x) => (x?.k !== k ? { k, dir: 1 } : x.dir === 1 ? { k, dir: -1 } : null));
+  return <div class="dt card" role="table" aria-label={label} style={`--dt:${tpl}`}>
+    <div class="dt-h" role="row">{bulk && <span />}{cols.map((c) => (c.sort
+      ? <button role="columnheader" class={`dt-th ${c.align || ''} ${sort?.k === c.key ? 'on' : ''}`} aria-sort={sort?.k === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'} onClick={() => flip(c.key)}>{c.label}<Icon name={sort?.k === c.key && sort.dir === -1 ? 'chevD' : 'chevU'} size={11} sw={2.8} class="dt-arrow" /></button>
+      : <span role="columnheader" class={`dt-th ${c.align || ''}`}>{c.label}</span>))}</div>
+    {sorted.map((r) => <div key={r.id} role="row" tabIndex={0} class={`dt-r ${bulk?.has(r.id) ? 'sel' : ''}`} onClick={() => (bulk ? toggle(r.id) : onRow(r))} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) onRow(r); }}
+      onContextMenu={menu ? (e) => { e.preventDefault(); openMenu(e, menu(r)); } : undefined}>
+      {bulk && <span onClick={(e) => e.stopPropagation()}><Check on={bulk.has(r.id)} onChange={() => toggle(r.id)} label="Select row" /></span>}
+      {cols.map((c) => <div role="cell" class={`dt-c ${c.align || ''}`}>{c.render(r)}</div>)}
+    </div>)}
+  </div>;
+}
+
+// ---------- Boards that fit ----------
+// A board never scrolls sideways on a tablet or computer. Its columns share the width; when there are more stages than
+// fit at a readable width they wrap onto a second row, using the height of the window instead.
+export function useBoardFit(n, min = 190) {
+  const ref = useRef();
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return;
+    const fit = () => { const w = el.clientWidth; if (!w) return; const per = Math.max(1, Math.floor((w + 12) / (min + 12))), rows = Math.ceil(n / per); el.style.setProperty('--kcols', Math.ceil(n / rows)); };
+    fit(); const ro = new ResizeObserver(fit); ro.observe(el); return () => ro.disconnect();
+  }, [n, min]);
+  return ref;
+}
+/** While a card is dragged near the top or bottom of the page, the page scrolls to follow. */
+export function dragScroll(el, y) {
+  const sc = el?.closest?.('.scroller'); if (!sc) return; const r = sc.getBoundingClientRect();
+  if (y > r.bottom - 70) sc.scrollTop += 16; else if (y < r.top + 110) sc.scrollTop -= 16;
+}

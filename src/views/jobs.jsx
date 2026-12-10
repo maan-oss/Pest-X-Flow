@@ -1,10 +1,10 @@
 import { h, Fragment } from 'preact';
 import { useState, useMemo, useRef } from 'preact/hooks';
 import { S, useStore, list, get, save, remove, restore, can, nextNumber } from '../store.js';
-import { open, push, select } from '../nav.js';
+import { open, push, select, deselect } from '../nav.js';
 import { Icon } from '../icons.jsx';
 import { Page, usePanel, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, Search, Segmented, Row, Avatar, Pill, Empty, Ico, Section, KV, MenuButton, present, toast, confirmBox, useForm, Check, openMenu, useLayout } from '../ui.jsx';
-import { Timeline, NoteBox, ELink, JobPill, jobStatus, jobType, Attachments, BulkBar, PickField, MemberChips, Avatars, Checklist, member, assetType } from './common.jsx';
+import { Timeline, NoteBox, ELink, JobPill, jobStatus, jobType, Attachments, BulkBar, PickField, MemberChips, Avatars, Checklist, member, assetType, DataTable, useBoardFit, dragScroll } from './common.jsx';
 import { money, fmt, fmtDay, fmtTime, match, dayDiff, by, toLocalInput, sum, round2, isoDay, addDays } from '../util.js';
 import { JOB_STATUSES, JOB_CHECKLIST } from '../defaults.js';
 import { startCall, composeSMS, composeEmail } from '../comms.jsx';
@@ -38,18 +38,36 @@ export function JobsRoot({ sel, layout }) {
     <MenuButton icon="filter" label="Filter" items={() => [{ header: 'Assigned to' }, { label: 'Everyone', checked: !tech, onClick: () => setTech('') }, ...list('team').map((m) => ({ label: m.name, checked: tech === m.id, onClick: () => setTech(m.id) })), { sep: true }, { label: bulk ? 'Done selecting' : 'Select', icon: 'checkCircle', onClick: () => setBulk(bulk ? null : new Set()) }, { label: 'Export to Excel', icon: 'download', onClick: () => exportXLSX('Jobs', JOB_COLS, rows) }]} />
     {can('jobs', 2) && <IconBtn icon="plus" label="New job" onClick={() => editJob()} />}
   </>;
+  const bulkEl = <BulkBar count={bulk?.size || 0} onClear={() => setBulk(null)} actions={[
+      { label: 'Status', icon: 'checkCircle', onClick: (e) => openMenu(e, JOB_STATUSES.map((s) => ({ label: s.name, icon: s.icon, onClick: () => { [...bulk].forEach((id) => save('jobs', { id, status: s.name })); toast(`${bulk.size} jobs → ${s.name}`); setBulk(null); } }))) },
+      { label: 'Assign', icon: 'person', onClick: (e) => openMenu(e, list('team').map((m) => ({ label: m.name, onClick: () => { [...bulk].forEach((id) => save('jobs', { id, assignees: [m.id] })); toast(`Assigned to ${m.name}`); setBulk(null); } }))) },
+      { label: 'Export', icon: 'download', onClick: () => exportXLSX('Jobs', JOB_COLS, [...bulk].map((id) => get('jobs', id))) },
+      can('jobs', 3) && { label: 'Delete', icon: 'trash', danger: true, onClick: async () => { if (await confirmBox({ title: `Delete ${bulk.size} jobs?`, ok: 'Delete', destructive: true })) { [...bulk].forEach((id) => remove('jobs', id)); setBulk(null); } } },
+    ].filter(Boolean)} />;
   const listEl = <>
     <div class="toolbar"><Search value={q} onChange={setQ} placeholder="Search jobs, customers, addresses" />{tech && <button class="chip on" onClick={() => setTech('')}><Avatar name={member(tech)?.name} size={18} />{member(tech)?.name}<Icon name="x" size={13} /></button>}</div>
     {mode === 'list' && <div class="seg-scroll mb16"><Segmented options={SEGS.map((s) => ({ ...s, count: counts[s.value] }))} value={seg} onChange={setSeg} /></div>}
     {mode === 'board' ? <JobBoard rows={jobs.filter((j) => match(q, j.number, j.title, get('customers', j.customerId)?.name) && (!tech || (j.assignees || []).includes(tech)))} /> :
       rows.length ? <div key={seg + tech} class={`list ${split ? 'plain' : ''}`}>{rows.map((j) => <JobRow j={j} sel={j.id === selId} bulk={bulk} toggle={toggle} split={split} />)}</div> : <Empty icon="wrench" title={jobs.length ? 'No jobs here' : 'No jobs yet'} message={jobs.length ? 'Try another filter.' : 'Create a job, or convert an accepted quote.'} action={!jobs.length && can('jobs', 2) && <Btn kind="filled" icon="plus" onClick={() => editJob()}>New job</Btn>} />}
-    <BulkBar count={bulk?.size || 0} onClear={() => setBulk(null)} actions={[
-      { label: 'Status', icon: 'checkCircle', onClick: (e) => openMenu(e, JOB_STATUSES.map((s) => ({ label: s.name, icon: s.icon, onClick: () => { [...bulk].forEach((id) => save('jobs', { id, status: s.name })); toast(`${bulk.size} jobs → ${s.name}`); setBulk(null); } }))) },
-      { label: 'Assign', icon: 'person', onClick: (e) => openMenu(e, list('team').map((m) => ({ label: m.name, onClick: () => { [...bulk].forEach((id) => save('jobs', { id, assignees: [m.id] })); toast(`Assigned to ${m.name}`); setBulk(null); } }))) },
-      { label: 'Export', icon: 'download', onClick: () => exportXLSX('Jobs', JOB_COLS, [...bulk].map((id) => get('jobs', id))) },
-      can('jobs', 3) && { label: 'Delete', icon: 'trash', danger: true, onClick: async () => { if (await confirmBox({ title: `Delete ${bulk.size} jobs?`, ok: 'Delete', destructive: true })) { [...bulk].forEach((id) => remove('jobs', id)); setBulk(null); } } },
-    ].filter(Boolean)} />
+    {bulkEl}
   </>;
+  // on a computer with nothing selected, the list is a table across the whole window; choosing a job opens it beside the list
+  if (split && !(selId && get('jobs', selId))) {
+    const ORDER = Object.fromEntries(JOB_STATUSES.map((x, i) => [x.name, i]));
+    const cols = [
+      { key: 'job', label: 'Job', w: 'minmax(0,2.7fr)', sort: (j) => (j.title || '').toLowerCase(), render: (j) => { const t = jobType(j.type); return <><Ico name={t.icon} c={t.color} soft /><div class="dt-s"><div class="dt-1">{j.title}</div><div class="dt-2 tnum">{j.number} · {j.type}</div></div></>; } },
+      { key: 'cust', label: 'Customer', w: 'minmax(0,1.4fr)', sort: (j) => (get('customers', j.customerId)?.name || '~').toLowerCase(), render: (j) => <span class="ell">{get('customers', j.customerId)?.name || 'No customer'}</span> },
+      { key: 'site', label: 'Site', w: 'minmax(0,1.7fr)', render: (j) => <span class="ell dim">{get('sites', j.siteId)?.address || '—'}</span> },
+      { key: 'when', label: 'When', w: '150px', sort: (j) => j.start || '9999', render: (j) => (j.start ? <div class="dt-s"><div class="tnum">{fmtDay(j.start)}</div><div class="dt-2 tnum">{fmtTime(j.start)}</div></div> : <span class="dim">Unscheduled</span>) },
+      { key: 'who', label: 'Assigned', w: '92px', render: (j) => ((j.assignees || []).length ? <Avatars ids={j.assignees} size={24} /> : <span class="dim">—</span>) },
+      { key: 'status', label: 'Status', w: '128px', sort: (j) => ORDER[j.status] ?? 99, render: (j) => <JobPill s={j.status} /> },
+    ];
+    return <Page title="Jobs" subtitle={`${rows.length} of ${jobs.length}`} actions={actions}>
+      <div class="toolbar dt-bar"><Search value={q} onChange={setQ} placeholder="Search jobs, customers, addresses" /><Segmented options={SEGS.map((s) => ({ ...s, count: counts[s.value] }))} value={seg} onChange={setSeg} />{tech && <button class="chip on" onClick={() => setTech('')}><Avatar name={member(tech)?.name} size={18} />{member(tech)?.name}<Icon name="x" size={13} /></button>}</div>
+      {rows.length ? <DataTable label="Jobs" cols={cols} rows={rows} bulk={bulk} toggle={toggle} onRow={(j) => select('job', { id: j.id })} menu={(j) => jobMenu(j)} /> : <Empty icon="wrench" title={jobs.length ? 'No jobs here' : 'No jobs yet'} message={jobs.length ? 'Try another filter.' : 'Create a job, or convert an accepted quote.'} action={!jobs.length && can('jobs', 2) && <Btn kind="filled" icon="plus" onClick={() => editJob()}>New job</Btn>} />}
+      {bulkEl}
+    </Page>;
+  }
   if (split) return <div class="split"><div class="split-list"><Page title="Jobs" actions={actions}>{listEl}</Page></div><div class="split-detail">{selId && get('jobs', selId) ? <JobDetail id={selId} embedded key={selId} /> : <div class="split-empty"><div class="tc"><Icon name="wrench" size={44} /><div class="mt8 sub">Select a job</div></div></div>}</div></div>;
   return <Page title="Jobs" actions={actions}>{listEl}</Page>;
 }
@@ -65,6 +83,7 @@ function JobRow({ j, sel, bulk, toggle, split }) {
 }
 function JobBoard({ rows }) {
   const cols = JOB_STATUSES.filter((s) => s.name !== 'Cancelled');
+  const fit = useBoardFit(cols.length);
   const [over, setOver] = useState(null);
   const drag = useRef(null);
   const ghost = useRef();
@@ -79,6 +98,7 @@ function JobBoard({ rows }) {
     if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 6) return;
     if (!d.moved) { d.moved = true; d.el.classList.add('lift'); const g = d.el.cloneNode(true); g.classList.remove('lift'); g.classList.add('kghost'); g.style.width = d.w + 'px'; document.body.appendChild(g); ghost.current = g; }
     ghost.current.style.left = e.clientX - d.ox + 'px'; ghost.current.style.top = e.clientY - d.oy + 'px';
+    dragScroll(d.el, e.clientY);
     const col = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.dataset?.col);
     setOver(col?.dataset.col || null);
   };
@@ -89,7 +109,7 @@ function JobBoard({ rows }) {
     if (over && over !== d.j.status) { setStatus(d.j, over); }
     setOver(null);
   };
-  return <div class="kanban">{cols.map((s) => { const items = rows.filter((j) => j.status === s.name).sort(by((j) => j.start || '9999')); return <div class={`kcol ${over === s.name ? 'over' : ''}`} data-col={s.name}>
+  return <div class="kanban fit" ref={fit}>{cols.map((s) => { const items = rows.filter((j) => j.status === s.name).sort(by((j) => j.start || '9999')); return <div class={`kcol ${over === s.name ? 'over' : ''}`} data-col={s.name}>
     <div class="kcol-h"><span class="dot" style={`--c:${s.color}`} />{s.name}<span class="tot">{items.length}</span></div>
     {items.slice(0, 60).map((j) => { const t = jobType(j.type); return <button class="kcard" onPointerDown={(e) => down(e, j)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={(e) => e.key === 'Enter' && open('jobs', j.id)}>
       <div class="row" style="gap:8px"><Ico name={t.icon} c={t.color} soft /><div class="grow" style="min-width:0"><div class="ellip" style="font-weight:600;font-size:14px">{j.title}</div><div class="c1 muted ellip">{j.number} · {get('customers', j.customerId)?.name}</div></div></div>
@@ -139,7 +159,7 @@ export function JobDetail({ id, back, backLabel, embedded }) {
   const revenue = inv ? round2(invTotal(inv) / 1.1) : 0;
   const nextAction = j.status === 'Scheduled' ? { label: 'Start job', icon: 'play', kind: 'filled', fn: () => setStatus(j, 'In progress') } : j.status === 'In progress' ? { label: 'Complete job', icon: 'checkCircle', kind: 'filled', fn: () => setStatus(j, 'Completed') } : j.status === 'Completed' && !j.invoiceId && can('invoices', 2) ? { label: 'Create invoice', icon: 'receipt', kind: 'filled', fn: () => invoiceJob(j) } : null;
   const assets = (j.assetIds || []).map((a) => get('assets', a)).filter(Boolean);
-  return <Page title={j.title} back={embedded ? null : back} backLabel={backLabel} noLT actions={<>{ed && <Btn kind="plain" onClick={() => editJob(id)}>Edit</Btn>}<MenuButton items={() => jobMenu(j)} /></>}>
+  return <Page title={j.title} back={embedded ? null : back} backLabel={backLabel} noLT actions={<>{ed && <Btn kind="plain" onClick={() => editJob(id)}>Edit</Btn>}<MenuButton items={() => jobMenu(j)} />{embedded && <IconBtn icon="x" label="Close and show all jobs" onClick={() => deselect()} />}</>}>
     <div class="hero rise">
       <Ico name={t.icon} c={t.color} size="xl" />
       <div class="grow" style="min-width:0"><div class="c1 muted tnum" style="font-weight:600">{j.number} · {j.type}</div><h1 style="font-size:24px">{j.title}</h1>
