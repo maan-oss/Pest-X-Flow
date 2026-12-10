@@ -125,7 +125,7 @@ function Sidebar({ hidden, onToggle }) {
   return <aside class="sidebar glass" aria-label="Sidebar">
     <div class="sb-head">
       {APP_ICON(30)}
-      <div class="grow" style="min-width:0"><div class="sb-name clamp2">{b.name ? b.name : WORDMARK()}</div><div class={`sync ${st.sync === 'saving' ? 'saving' : st.sync === 'error' ? 'err' : st.sync === 'off' ? 'off' : ''}`}><i />{st.sync === 'saving' ? 'Saving…' : st.sync === 'error' ? 'Not saved' : st.mode === 'cloud' ? 'Synced' : st.ephemeral ? 'Not saved' : 'On this device'}</div></div>
+      <div class="grow" style="min-width:0"><div class="sb-name clamp2">{!b.name || /^\s*pest\s*-?\s*x(\s*flow)?\s*$/i.test(b.name) ? WORDMARK('sb') : b.name}</div><div class={`sync ${st.sync === 'saving' ? 'saving' : st.sync === 'error' ? 'err' : st.sync === 'off' ? 'off' : ''}`}><i />{st.sync === 'saving' ? 'Saving…' : st.sync === 'error' ? 'Not saved' : st.mode === 'cloud' ? 'Synced' : st.ephemeral ? 'Not saved' : 'On this device'}</div></div>
       {can('customers', 2) && <button class="icon-btn" aria-label="New" title="New" onClick={(e) => openMenu(e, newMenu())}><Icon name="compose" size={20} /></button>}
       <button class="icon-btn" aria-label="Hide sidebar" title="Hide sidebar (⌘\\)" onClick={onToggle}><Icon name="sidebar" size={20} /></button>
     </div>

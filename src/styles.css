@@ -1826,13 +1826,10 @@ html.lg-refract[data-theme=dark] .palette.lg-r{background-color:rgba(38,38,42,.9
 .wordmark{display:inline-block;white-space:nowrap;font-weight:700;letter-spacing:-.025em}
 .wordmark .wm-x{display:inline-block;vertical-align:baseline;width:.727em;height:.727em;margin-left:.07em;overflow:visible}
 .wordmark .wm-f{position:relative;display:inline-block;margin-left:.2em;--lh:1}
-.wordmark .wm-t{display:inline-block;font-weight:500;font-style:italic;letter-spacing:-.02em;padding-right:.14em;margin-right:-.14em;background:linear-gradient(100deg,#2FB0FF,#005AD1);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
-.wordmark .wm-w{position:absolute;left:-3%;top:100%;width:108%;height:auto;margin-top:.02em;overflow:visible}
-[data-theme=dark] .wordmark .wm-t{background-image:linear-gradient(100deg,#6CC6FF,#2A8BFF)}
-h1 .wordmark{padding-bottom:.14em}
+.wordmark .wm-t{display:inline-block;font-weight:500;font-style:italic;letter-spacing:-.02em;padding-right:.14em;margin-right:-.14em;background:linear-gradient(100deg,var(--px1),var(--px2));-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+h1 .wordmark{padding-bottom:0}
 .splash-t{padding-bottom:6px}
-[data-theme=dark] .wordmark{--pxl:#5AB8FF}
-.splash-mark{box-shadow:0 14px 34px rgba(0,96,212,.26),0 2px 6px rgba(0,96,212,.16)!important}
+.splash-mark{box-shadow:0 14px 34px color-mix(in srgb,var(--accent) 26%,transparent),0 2px 6px color-mix(in srgb,var(--accent) 16%,transparent)!important}
 .splash-t .wordmark{font-size:26px}
 .chart-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;text-align:center;color:var(--label3);font-size:14px;--lh:1.35;padding:0 24px;border-radius:14px;background:var(--fill4,rgba(120,120,128,.06))}
 .chart-empty span{max-width:260px;color:var(--label2)}
@@ -2173,3 +2170,10 @@ html[data-theme=dark] .toggle.drag{background:color-mix(in srgb,#30d158 calc(var
 @keyframes vtFadeIn{from{opacity:0}}
 @keyframes vtIn{from{opacity:0;transform:translateX(56px)}}
 @keyframes vtOut{to{opacity:0;transform:translateX(56px)}}
+
+/* the X and "Flow" take the theme's accent: a lighter and a deeper shade of it, so they read on light and dark */
+:root{--px1:color-mix(in oklab,var(--accent) 62%,#fff);--px2:color-mix(in oklab,var(--accent) 82%,#000);--pxl:color-mix(in oklab,var(--accent) 88%,#fff)}
+[data-theme=dark]{--px1:color-mix(in oklab,var(--accent) 55%,#fff);--px2:var(--accent);--pxl:color-mix(in oklab,var(--accent) 70%,#fff)}
+.wordmark.sb{font-size:17px;--lh:1.2;letter-spacing:-.02em}
+/* the app mark wears the accent too */
+:root{--ai1:color-mix(in oklab,var(--accent) 72%,#fff);--ai2:color-mix(in oklab,var(--accent) 86%,#000)}
