@@ -1,5 +1,5 @@
 import { h, Fragment } from 'preact';
-import { useState, useMemo } from 'preact/hooks';
+import { useState, useMemo, useRef } from 'preact/hooks';
 import { S, useStore, list, get, save, events, labelOf, NOUN, can, logEvent } from '../store.js';
 import { open } from '../nav.js';
 import { Icon } from '../icons.jsx';
@@ -55,12 +55,25 @@ export function Checklist({ items = [], onChange, readOnly, c = 'var(--accent)' 
   </div>;
 }
 
-export function Attachments({ c, rec, readOnly }) {
-  const atts = rec.attachments || [];
-  const add = async (fl) => { const up = await uploadFiles(fl); if (up.length) { save(c, { id: rec.id, attachments: [...(get(c, rec.id)?.attachments || []), ...up] }, { note: `Added ${up.length} attachment${up.length > 1 ? 's' : ''}` }); toast(`${up.length} file${up.length > 1 ? 's' : ''} attached`, { icon: 'clip', color: 'var(--teal)' }); } };
+const coarse = () => typeof matchMedia !== 'undefined' && matchMedia('(pointer:coarse)').matches;
+// Photos and files on any record. Given c + rec it saves straight to that record; given value + onChange it edits a
+// list held by a form, for a record that is saved when its sheet is. On a phone: the camera, the library, or a file.
+export function Attachments({ c, rec, readOnly, value, onChange }) {
+  const held = !!onChange, atts = (held ? value : rec?.attachments) || [];
+  const latest = useRef(atts); latest.current = atts;
+  const cur = () => (held ? latest.current : get(c, rec.id)?.attachments || []);
+  const put = (next, note) => { if (held) { latest.current = next; onChange(next); } else save(c, { id: rec.id, attachments: next }, { note }); };
+  const add = async (fl) => { const up = await uploadFiles(fl); if (up.length) { put([...cur(), ...up], `Added ${up.length} attachment${up.length > 1 ? 's' : ''}`); if (!held) toast(`${up.length} file${up.length > 1 ? 's' : ''} attached`, { icon: 'clip', color: 'var(--teal)' }); } };
+  const pick = (e) => { const fl = e.currentTarget.files; if (fl?.length) add(fl); e.currentTarget.value = ''; };
+  const touch = coarse();
   return <div class="col gap12">
-    {atts.length > 0 && <div class="thumbs">{atts.map((f, i) => <FileThumb f={f} onRemove={readOnly ? null : () => save(c, { id: rec.id, attachments: atts.filter((_, j) => j !== i) }, { note: `Removed attachment ${f.name}` })} />)}</div>}
-    {!readOnly && <Drop onFiles={add} label="Add photos or files" icon="camera" accept="image/*,application/pdf,.docx,.xlsx,.csv,.txt" />}
+    {atts.length > 0 && <div class="thumbs">{atts.map((f, i) => <FileThumb f={f} onRemove={readOnly ? null : () => put(cur().filter((_, j) => j !== i), `Removed attachment ${f.name}`)} />)}</div>}
+    {!readOnly && touch && <div class="ph-add">
+      <label class="ph-btn on"><Icon name="camera" size={21} sw={2} /><span>Take photo</span><input type="file" accept="image/*" capture="environment" hidden onChange={pick} /></label>
+      <label class="ph-btn"><Icon name="photo" size={21} sw={2} /><span>Add from library</span><input type="file" accept="image/*" multiple hidden onChange={pick} /></label>
+    </div>}
+    {!readOnly && <Drop compact={touch} onFiles={add} label={touch ? 'Add a PDF or document' : 'Add photos or files'} icon={touch ? 'clip' : 'camera'} accept="image/*,application/pdf,.docx,.xlsx,.csv,.txt" />}
+    {readOnly && !atts.length && <div class="c1 muted">Nothing attached.</div>}
   </div>;
 }
 

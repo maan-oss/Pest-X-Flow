@@ -6,7 +6,7 @@ import { Icon } from '../icons.jsx';
 import { Page, usePanel, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, Search, Segmented, Row, Avatar, Pill, Empty, Ico, Section, KV, MenuButton, present, toast, confirmBox, useForm, Check, openMenu, useLayout } from '../ui.jsx';
 import { Timeline, NoteBox, ELink, JobPill, jobStatus, jobType, Attachments, BulkBar, PickField, MemberChips, Avatars, Checklist, member, assetType } from './common.jsx';
 import { money, fmt, fmtDay, fmtTime, match, dayDiff, by, toLocalInput, sum, round2, isoDay, addDays } from '../util.js';
-import { JOB_STATUSES } from '../defaults.js';
+import { JOB_STATUSES, JOB_CHECKLIST } from '../defaults.js';
 import { startCall, composeSMS, composeEmail } from '../comms.jsx';
 import { invTotal } from '../automation.js';
 import { exportXLSX } from '../files.js';
@@ -143,7 +143,7 @@ export function JobDetail({ id, back, backLabel, embedded }) {
     <div class="hero rise">
       <Ico name={t.icon} c={t.color} size="xl" />
       <div class="grow" style="min-width:0"><div class="c1 muted tnum" style="font-weight:600">{j.number} · {j.type}</div><h1 style="font-size:24px">{j.title}</h1>
-        <div class="row wrap mt8" style="gap:6px"><button onClick={(e) => ed && openMenu(e, JOB_STATUSES.map((s) => ({ label: s.name, checked: j.status === s.name, onClick: () => setStatus(j, s.name) })))} aria-label="Change status"><Pill c={sStat.color} dot lg>{j.status}<Icon name="chevD" size={12} sw={2.4} /></Pill></button>{j.priority === 'high' && <Pill c="var(--red)" lg>High priority</Pill>}</div></div>
+        <div class="row wrap mt8" style="gap:6px"><button onClick={(e) => ed && openMenu(e, JOB_STATUSES.map((s) => ({ label: s.name, checked: j.status === s.name, onClick: () => setStatus(j, s.name) })))} aria-label="Change status"><Pill c={sStat.color} dot lg>{j.status}<Icon name="chevD" size={12} sw={2.4} /></Pill></button>{j.priority === 'high' && <Pill c="var(--red)" lg>High priority</Pill>}{j.source === 'Website' && <Pill c="var(--blue)" lg><Icon name="webform" size={13} sw={2.2} />Website booking</Pill>}</div></div>
     </div>
     <div class="hero-actions rise" style="animation-delay:60ms">
       <button class="qa" disabled={!c} onClick={() => startCall({ customerId: c.id })}><Icon name="phone" size={22} />Call</button>
@@ -194,7 +194,7 @@ function JobSheet({ close, id, init = {} }) {
       const startD = v.start ? new Date(v.start) : null;
       const end = startD ? new Date(startD.getTime() + (Number(v.duration) || 1) * 3600e3).toISOString() : null;
       const { duration, ...rest } = v;
-      const checklist = rest.checklist?.length ? rest.checklist : [{ id: 'c1', text: 'SWMS and safety data sheets checked', done: false }, { id: 'c2', text: 'Roof void, subfloor and perimeter inspected', done: false }, { id: 'c3', text: 'Thermal imaging and moisture readings taken', done: false }, { id: 'c4', text: 'Photos taken of findings and treated areas', done: false }, { id: 'c5', text: 'Customer walked through findings and re-entry times', done: false }];
+      const checklist = rest.checklist?.length ? rest.checklist : JOB_CHECKLIST.map((x) => ({ ...x }));
       const r = save('jobs', { ...rest, checklist, start: startD?.toISOString() || null, end, number: rest.number || nextNumber('jobs', s.numbering?.job || 'J-') });
       toast(prev ? 'Job saved' : `${r.number} created`, { icon: 'wrench', color: jobType(r.type).color });
       if (!prev) setTimeout(() => open('jobs', r.id), 40);

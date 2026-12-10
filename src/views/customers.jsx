@@ -3,7 +3,7 @@ import { useState, useMemo } from 'preact/hooks';
 import { S, useStore, list, get, save, remove, restore, can } from '../store.js';
 import { open, push, select, go } from '../nav.js';
 import { Icon } from '../icons.jsx';
-import { Page, usePanel, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, Search, Segmented, Row, Avatar, Pill, Empty, Ico, Card, Section, KV, MenuButton, present, toast, toastError, confirmBox, useForm, Toggle, Check, openMenu, IconGrid, Swatches, useLayout } from '../ui.jsx';
+import { Page, usePanel, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, Search, Segmented, Row, Avatar, Pill, Empty, Ico, Card, Section, KV, MenuButton, present, toast, toastError, confirmBox, useForm, Toggle, Check, openMenu, IconGrid, Swatches, useLayout, FileThumb } from '../ui.jsx';
 import { Timeline, NoteBox, ELink, JobPill, QuotePill, InvPill, custIcon, assetType, Attachments, BulkBar, PickField, DateChip, jobType } from './common.jsx';
 import { money, fmt, fmtDay, match, dayDiff, addMonths, telHref, by, colorFor, dueText, isoDay, sum, plural, addrMissing } from '../util.js';
 import { AddressField } from '../controls.jsx';
@@ -154,6 +154,7 @@ export function CustomerDetail({ id, back, backLabel, embedded }) {
         {sites.map((s) => { const as = assets.filter((a) => a.siteId === s.id); return <Section title={s.name} more={ed && <span class="row"><button class="link" onClick={() => editAsset(null, { customerId: id, siteId: s.id })}>Add asset</button><button class="link" onClick={() => editSite(s.id)}>Edit</button></span>}>
           <div class="card">
             <div class="row" style="padding:12px 16px;gap:12px"><Ico name="pin" c="var(--red)" /><div class="grow"><div class="sub addr">{s.address || 'No address'}</div>{addrMissing(s.address) && <div class="c1" style="color:var(--orange);margin-top:2px">{addrMissing(s.address)}</div>}{s.access && <div class="c1 muted mt8" style="margin-top:2px">{s.access}</div>}</div>{s.address && <a class="btn tinted sm" href={`https://maps.apple.com/?daddr=${encodeURIComponent(s.address)}`} target="_blank" rel="noopener noreferrer"><Icon name="location" size={15} sw={2} /><span class="lbl">Directions</span></a>}</div>
+            {(s.attachments || []).length > 0 && <div class="thumbs" style="padding:0 16px 14px">{s.attachments.map((f) => <FileThumb f={f} />)}</div>}
             {as.length > 0 && <div style="border-top:.5px solid var(--sep)">{as.map((a) => { const t = assetType(a.type); return <Row icon={t.icon} ic={a.status === 'Fail' ? 'var(--red)' : 'var(--indigo)'} soft title={<>{a.type}{a.quantity > 1 && <span class="muted"> × {a.quantity}</span>}</>} sub={[a.make, a.location, a.serial].filter(Boolean).join(' · ') + (a.lastService ? ` · Last ${fmt(a.lastService, 'd')}` : '')} detail={a.nextDue && <Pill c={dayDiff(a.nextDue) < 0 ? 'var(--red)' : dayDiff(a.nextDue) < 31 ? 'var(--orange)' : 'var(--green)'}>{dayDiff(a.nextDue) < 0 ? 'Overdue' : fmtDay(a.nextDue)}</Pill>} onClick={() => ed && editAsset(a.id)} menu={ed && [{ label: 'Mark serviced today', icon: 'checkCircle', onClick: () => { const now = new Date().toISOString(); save('assets', { id: a.id, lastService: now, status: 'Pass', nextDue: nextDueOf({ ...a, lastService: now }), reminded: null }, { note: `${a.type} serviced` }); toast('Service recorded'); } }, { label: 'Send reminder', icon: 'mail', onClick: () => { const ctx = ctxFor({ customer: c, asset: a }); composeEmail({ customerId: id, rc: 'assets', rid: a.id, kind: 'reminder', subject: fill(S.settings.templates.reminder.subject, ctx), body: fill(S.settings.templates.reminder.body, ctx) }); } }, { label: 'Book service job', icon: 'wrench', onClick: () => editJob(null, { customerId: id, siteId: s.id, assetIds: [a.id], type: 'Maintenance', title: `${a.type} service` }) }, { sep: true }, { label: 'Delete', icon: 'trash', danger: true, onClick: () => { remove('assets', a.id); toast('Asset deleted', { undo: () => restore('assets', a.id), icon: 'trash', color: 'var(--red)' }); } }]} />; })}</div>}
           </div>
         </Section>; })}
@@ -243,6 +244,7 @@ function SiteSheet({ close, id, init = {} }) {
       <Field label="Access notes" class="span2"><TextArea value={v.access} onChange={set('access')} rows={3} placeholder="Gate codes, keys, parking, pets…" /></Field>
       <Field label="Site contact"><Input value={v.contactName} onChange={set('contactName')} /></Field>
       <Field label="Site phone"><Input type="tel" value={v.contactPhone} onChange={set('contactPhone')} /></Field>
+      <div class="span2"><div class="flabel mb8">Photos & files</div><Attachments value={v.attachments} onChange={set('attachments')} /></div>
     </div>
   </Sheet>;
 }
@@ -268,6 +270,7 @@ function AssetSheet({ close, id, init = {} }) {
       <Field label="Last result"><Segmented block options={['Pass', 'Fail', 'Not tested']} value={v.status} onChange={set('status')} /></Field>
       <Field label="Next due"><div class="input row" style="pointer-events:none"><span class="tnum">{nd ? fmt(nd) : '—'}</span></div></Field>
       <Field label="Notes" class="span2"><TextArea value={v.notes} onChange={set('notes')} rows={2} /></Field>
+      <div class="span2"><div class="flabel mb8">Photos & files</div><Attachments value={v.attachments} onChange={set('attachments')} /></div>
     </div>
   </Sheet>;
 }

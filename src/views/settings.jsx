@@ -11,6 +11,7 @@ import { saveFile, xlsxBlob } from '../files.js';
 import { gmailReady } from '../comms.jsx';
 import { runEngine, nextDueOf } from '../automation.js';
 import { DEFAULT_SETTINGS } from '../defaults.js';
+import { web, webCfg, webReady, connectWebsite, disconnectWebsite, syncWebsite, WEBSITE } from '../web.js';
 import { CUST_COLS } from './customers.jsx';
 import { member } from './common.jsx';
 
@@ -23,7 +24,7 @@ export function PreferencesRoot() {
   const b = st().business || {};
   const items = [
     [null, [{ v: 'prefBusiness', icon: 'building', c: 'var(--blue)', label: 'Business details', mod: 'settings' }, { v: 'prefMoney', icon: 'receipt', c: 'var(--green)', label: 'Quotes, invoices & tax', mod: 'settings' }, { v: 'prefPricebook', icon: 'tag', c: 'var(--teal)', label: 'Price book', mod: 'quotes' }]],
-    ['Connections', [{ v: 'prefIntegrations', icon: 'link', c: 'var(--indigo)', label: 'Integrations', detail: gmailReady() ? 'Gmail on' : '', mod: 'settings' }, { v: 'prefAutomations', icon: 'auto', c: 'var(--purple)', label: 'Automations & reminders', mod: 'settings' }, { v: 'prefTemplates', icon: 'mail', c: 'var(--blue)', label: 'Email templates', mod: 'settings' }, { v: 'prefWebform', icon: 'webform', c: 'var(--orange)', label: 'Website enquiry form', mod: 'pipeline' }]],
+    ['Connections', [{ v: 'prefIntegrations', icon: 'link', c: 'var(--indigo)', label: 'Integrations', detail: [webReady() && 'Website', gmailReady() && 'Gmail'].filter(Boolean).join(' · '), mod: 'settings' }, { v: 'prefAutomations', icon: 'auto', c: 'var(--purple)', label: 'Automations & reminders', mod: 'settings' }, { v: 'prefTemplates', icon: 'mail', c: 'var(--blue)', label: 'Email templates', mod: 'settings' }, { v: 'prefWebform', icon: 'webform', c: 'var(--orange)', label: 'Website enquiry form', mod: 'pipeline' }]],
     ['Customise', [{ v: 'prefLists', icon: 'sliders', c: 'var(--gray)', label: 'Job types, icons & lists', mod: 'settings' }, { v: 'prefAppearance', icon: 'sun', c: 'var(--blue)', label: 'Appearance' }]],
     ['Security & data', [{ v: 'prefSecurity', icon: 'lock', c: 'var(--gray)', label: 'Passcode & security' }, { v: 'prefAudit', icon: 'clock', c: 'var(--brown)', label: 'History & audit log', mod: 'settings' }, { v: 'prefData', icon: 'archive', c: 'var(--teal)', label: 'Import, export & backup', mod: 'settings' }, { v: 'prefTrash', icon: 'trash', c: 'var(--red)', label: 'Recently deleted', mod: 'settings' }]],
   ];
@@ -77,6 +78,27 @@ function PBSheet({ close, id }) {
   </Sheet>;
 }
 
+// The PestX website: bookings made there are filed here as a customer, a site and a scheduled job.
+function WebsiteCard({ Card }) {
+  useStore(); const cfg = webCfg(), on = webReady(), host = (() => { try { return new URL(cfg.url || WEBSITE).host; } catch { return ''; } })();
+  const [code, setCode] = useState(''), [busy, setBusy] = useState(false);
+  const run = async (fn, okMsg) => { setBusy(true); try { const n = await fn(); toast(typeof okMsg === 'function' ? okMsg(n) : okMsg, { icon: 'webform', color: 'var(--blue)' }); } catch (e) { toast(e.message || 'Could not reach the website', { icon: 'warn', color: 'var(--red)', duration: 5200 }); } setBusy(false); };
+  const status = on ? (web.error ? web.error : `Connected to ${host}${web.lastSync ? ` · checked ${rel(web.lastSync).toLowerCase()}` : ''}`) : 'Bookings made on your website become customers, sites and scheduled jobs here';
+  return <Card icon="webform" c="var(--blue)" title="PestX website" status={status}>
+    {on ? <>
+      <div class="c1 muted">Each booking is matched to an existing customer by phone or email, or added as a new one, with a site at the address given and a job on the day and time they asked for. Their photos land on the job.</div>
+      <div class="row"><span class="grow sub">Add a call-to-confirm task for each booking</span><Toggle on={st().automations?.webformTask !== false} disabled={!admin()} onChange={(v) => setS('automations')({ webformTask: v })} label="Call-to-confirm task" /></div>
+      <div class="row wrap">
+        <Btn kind="tinted" size="sm" icon="refresh" disabled={busy || web.busy} onClick={() => run(() => syncWebsite({ manual: true }), (n) => (n ? `${n} new booking${n > 1 ? 's' : ''} filed` : 'No new bookings'))}>{busy || web.busy ? 'Checking…' : 'Check now'}</Btn>
+        {admin() && <Btn kind="gray" size="sm" icon="link" onClick={async () => { const l = `${location.origin}${location.pathname}#connect=${cfg.key}${cfg.url ? `&site=${encodeURIComponent(cfg.url)}` : ''}`; try { await navigator.clipboard.writeText(l); toast('Link copied — open it on the other device'); } catch { toast('Copy is not available here', { icon: 'info', color: 'var(--blue)' }); } }}>Copy link for another device</Btn>}
+        {admin() && <Btn kind="gray" size="sm" icon="x" onClick={async () => { if (await confirmBox({ title: 'Disconnect the website?', message: 'Bookings will wait on the website until you connect again. Nothing already filed here changes.', ok: 'Disconnect', destructive: true })) { disconnectWebsite(); toast('Website disconnected', { icon: 'info', color: 'var(--blue)' }); } }}>Disconnect</Btn>}
+      </div>
+    </> : <>
+      <div class="row"><input class="input grow" placeholder="Connection code" value={code} disabled={!admin() || busy} autocomplete="off" autocapitalize="off" spellcheck={false} aria-label="Connection code" onInput={(e) => setCode(e.currentTarget.value)} /><Btn kind="tinted" disabled={!admin() || busy || code.trim().length < 16} onClick={() => run(() => connectWebsite(code), (n) => (n ? `Connected · ${n} booking${n > 1 ? 's' : ''} collected` : 'Connected to the PestX website'))}>{busy ? 'Connecting…' : 'Connect'}</Btn></div>
+      <div class="c1 muted">Open your connection link once on each phone or computer, or paste the code here. The code is the key to your booking inbox, so keep it private.</div>
+    </>}
+  </Card>;
+}
 function PrefIntegrations(p) {
   useStore(); const ig = st().integrations || {}, pay = st().payments || {};
   const [link, setLink] = useState(pay.stripeLink || '');
@@ -84,6 +106,7 @@ function PrefIntegrations(p) {
   const Card = ({ icon, c, title, status, children }) => <div class="card pad col gap12 rise"><div class="row gap12"><Ico name={icon} c={c} size="lg" /><div class="grow"><div class="head" style="font-size:16px">{title}</div><div class="c1 muted">{status}</div></div></div>{children}</div>;
   return <Sub title="Integrations" {...p}>
     <div class="col gap16">
+      <WebsiteCard Card={Card} />
       <Card icon="mail" c="var(--red)" title="Gmail" status={gmailReady() ? 'Connected — quotes, invoices, reminders and reports send from your Gmail' : mcp ? 'Available through your Claude connectors' : 'Open PestX Flow in Claude with the Gmail connector to send email directly'}>
         <div class="row"><span class="grow sub">Send email through Gmail</span><Toggle on={!!ig.gmail} disabled={!mcp || !admin()} onChange={(v) => setS('integrations')({ gmail: v })} label="Use Gmail" /></div>
         {ig.gmail && mcp && <div class="row"><span class="grow sub">Send automated emails without asking</span><Toggle on={!!st().automations?.autoSendEmail} onChange={(v) => setS('automations')({ autoSendEmail: v })} label="Auto-send" /></div>}

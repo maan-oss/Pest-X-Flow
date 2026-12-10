@@ -4,7 +4,7 @@ import { S, useStore, list, get, save, remove, restore, can, nextNumber, logEven
 import { open, push, registerOpener, pop } from '../nav.js';
 import { Icon , APP_ICON } from '../icons.jsx';
 import { Page, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, NumInput, Search, Segmented, Row, Avatar, Pill, Empty, Ico, Section, KV, MenuButton, present, toast, toastError, confirmBox, useForm, Check, openMenu, Toggle, Drop, uploadFiles, FileThumb, useLayout } from '../ui.jsx';
-import { ELink, QuotePill, InvPill, PickField, BulkBar, DateChip, member } from './common.jsx';
+import { ELink, QuotePill, InvPill, PickField, BulkBar, DateChip, member, Attachments } from './common.jsx';
 import { AreaChart, Donut, BarChart, Ticker, Spark } from '../charts.jsx';
 import { money, compact, fmt, fmtDay, match, dayDiff, by, isoDay, addDays, sum, round2, totals, uid, monthKey, addMonths, groupBy, debounce, startOfMonth } from '../util.js';
 import { invStatus, invBalance, invTotal, invPaid, quoteTotal } from '../automation.js';
@@ -223,6 +223,7 @@ export function DocEditor({ id, view, back, backLabel }) {
         {(rec.payments || []).length ? <div class="list">{rec.payments.map((p, i) => <Row icon={p.method === 'Card' ? 'creditcard' : p.method === 'Cash' ? 'banknote' : 'dollar'} ic="var(--green)" soft title={money(p.amount)} sub={`${fmt(p.date)} · ${p.method}${p.ref ? ' · ' + p.ref : ''}`} menu={ed && [{ label: 'Remove payment', icon: 'trash', danger: true, onClick: async () => { if (await confirmBox({ title: 'Remove this payment?', ok: 'Remove', destructive: true })) save('invoices', { id, payments: rec.payments.filter((_, j) => j !== i) }, { note: `Removed payment ${money(p.amount)}` }); } }]} />)}</div> : <div class="card pad muted sub">No payments yet.{payLink(rec) && <> Customers can pay by card from the link in their invoice.</>}</div>}
       </Section>}
       <Section title="Notes & terms"><div class="card pad col gap12"><Field label="Notes to customer"><TextArea value={d.notes} onChange={(x) => upd({ notes: x })} rows={3} /></Field><Field label="Terms" hint="Leave empty to use your default terms"><TextArea value={d.terms} onChange={(x) => upd({ terms: x })} rows={3} /></Field></div></Section>
+      <Section title="Photos & files"><div class="card pad"><Attachments value={d.attachments} onChange={(x) => upd({ attachments: x })} readOnly={!ed} /></div></Section>
       {kind === 'invoice' && (rec.chaseLog || []).length > 0 && <Section title="Automatic reminders"><div class="card pad sub">Overdue reminders prepared at {rec.chaseLog.map((x) => `${x} day${x > 1 ? 's' : ''}`).join(', ')} overdue.</div></Section>}
     </div>}
   </Page>;
@@ -318,6 +319,7 @@ function ExpenseSheet({ close, id, init = {} }) {
       <Field label="Job" class="span2" hint="Link materials to a job to see job profit"><PickField c="jobs" value={v.jobId} onChange={set('jobId')} placeholder="Not linked" allowNone /></Field>
       <Field label="Notes" class="span2"><TextArea value={v.notes} onChange={set('notes')} rows={2} /></Field>
       <div class="span2"><div class="flabel mb8">Receipt</div>{v.receipt ? <div class="thumbs"><FileThumb f={v.receipt} onRemove={ed ? () => set('receipt')(null) : null} /></div> : ed && <Drop multiple={false} icon="camera" label="Snap or upload the receipt" accept="image/*,application/pdf" onFiles={async (fl) => { const [r] = await uploadFiles(fl); if (r) set('receipt')(r); }} />}</div>
+      <div class="span2"><div class="flabel mb8">More photos & files</div><Attachments value={v.attachments} onChange={set('attachments')} readOnly={!ed} /></div>
     </div>
   </Sheet>;
 }

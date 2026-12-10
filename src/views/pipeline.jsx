@@ -4,7 +4,7 @@ import { S, useStore, list, get, save, remove, restore, can, logEvent } from '..
 import { registerOpener, open } from '../nav.js';
 import { Icon, ICON_CHOICES } from '../icons.jsx';
 import { Page, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, NumInput, Slider, Segmented, Row, Avatar, Pill, Empty, Ico, Section, MenuButton, present, toast, confirmBox, useForm, openMenu, Swatches, IconGrid, chooseBox, useLayout } from '../ui.jsx';
-import { ELink, PickField, MemberChips, member, Timeline } from './common.jsx';
+import { ELink, PickField, MemberChips, member, Timeline, Attachments } from './common.jsx';
 import { HBars, BarChart, Ticker } from '../charts.jsx';
 import { money, compact, fmt, fmtDay, dayDiff, by, isoDay, addDays, sum, uid, isEmail, round2, monthKey, addMonths } from '../util.js';
 import { newQuote, newInvoice } from './money.jsx';
@@ -156,6 +156,7 @@ function DealSheet({ close, id, init = {} }) {
       <Field label="Follow up on" hint="Creates a follow-up task automatically"><Input type="date" value={v.followUpAt ? isoDay(v.followUpAt) : ''} onChange={(x) => set('followUpAt')(x ? new Date(x + 'T09:00').toISOString() : null)} /></Field>
       <Field label="Owner" class="span2"><MemberChips single value={v.ownerId} onChange={set('ownerId')} /></Field>
       <Field label="Notes" class="span2"><TextArea value={v.notes} onChange={set('notes')} rows={3} /></Field>
+      <div class="span2"><div class="flabel mb8">Photos & files</div><Attachments value={v.attachments} onChange={set('attachments')} readOnly={!ed} /></div>
       {prev && <div class="span2"><div class="flabel mb8">History</div><div class="card pad"><div class="tl">{(prev.stageHistory || []).slice().reverse().map((hx) => { const s = p?.stages.find((x) => x.id === hx.stageId); return <div class="tl-i"><span class="tl-dot" style={`--c:${s?.color || 'var(--gray)'}`}><Icon name="columns" size={11} sw={2.4} /></span><div class="tt">{s?.name || 'Stage'}</div><div class="tm">{fmt(hx.at)}</div></div>; })}</div></div></div>}
       {prev && <div class="span2 row wrap" style="gap:6px">{v.customerId && <ELink c="customers" id={v.customerId} />}{list('quotes').filter((q) => q.dealId === id).map((q) => <ELink c="quotes" id={q.id} />)}{list('jobs').filter((j) => j.dealId === id).map((j) => <ELink c="jobs" id={j.id} />)}</div>}
     </div>

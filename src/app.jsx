@@ -9,6 +9,7 @@ import { match, hashPin, uid, fmtDay, money, sleep } from './util.js';
 import { DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_PIPELINES, DEFAULT_FOLDERS, DEFAULT_FORMS, DEFAULT_PRICEBOOK } from './defaults.js';
 import { startEngine, computeAlerts, runEngine } from './automation.js';
 import { migrateTrade } from './migrate.js';
+import { startWebSync, onWebBookings, takeConnectLink, connectWebsite, okSite, WEBSITE } from './web.js';
 import { Dashboard, AlertsView, BrowseView, newMenu } from './views/home.jsx';
 import { CustomersRoot, CustomerDetail } from './views/customers.jsx';
 import { JobsRoot, JobDetail } from './views/jobs.jsx';
@@ -22,6 +23,23 @@ import { TeamRoot, MemberDetail } from './views/team.jsx';
 import { ReportsRoot, ReportView } from './views/reports.jsx';
 import { PreferencesRoot, PREF_VIEWS, ImportRoot } from './views/settings.jsx';
 
+// the website: new bookings are announced as they are filed; the one-time link (…/#connect=<code>) pairs this device
+function startWeb() {
+  onWebBookings((jobs) => { const j = jobs[jobs.length - 1]; toast(jobs.length === 1 ? `New website booking · ${j.number}` : `${jobs.length} new website bookings`, { icon: 'webform', color: 'var(--blue)', action: { label: 'Open', fn: () => (jobs.length === 1 ? open('jobs', j.id) : go('jobs')) } }); });
+  const link = takeConnectLink();
+  (async () => {
+    if (link && can('settings', 2)) {
+      try {
+        const site = link.url ? okSite(link.url) : '';
+        if (link.url && !site) throw new Error('That link points at an address PestX Flow cannot use');
+        if (site && site !== WEBSITE && !(await confirmBox({ title: 'Connect to this website?', message: `Bookings made on ${new URL(site).host} will be filed here as customers and jobs.`, ok: 'Connect' }))) return;
+        const n = await connectWebsite(link.key, site);
+        toast(n ? `Connected · ${n} booking${n > 1 ? 's' : ''} collected` : 'Connected to the PestX website', { icon: 'webform', color: 'var(--blue)' });
+      } catch (e) { toast(e.message || 'Could not connect to the website', { icon: 'warn', color: 'var(--red)', duration: 5200 }); }
+    }
+    startWebSync();
+  })();
+}
 const ROOTS = { home: Dashboard, alerts: AlertsView, browse: BrowseView, customers: CustomersRoot, jobs: JobsRoot, schedule: ScheduleRoot, tasks: TasksRoot, pipeline: PipelineRoot, quotes: QuotesRoot, invoices: InvoicesRoot, money: MoneyRoot, documents: DocumentsRoot, forms: FormsRoot, team: TeamRoot, reports: ReportsRoot, preferences: PreferencesRoot, import: ImportRoot };
 const VIEWS = { customer: CustomerDetail, job: JobDetail, quote: DocEditor, invoice: DocEditor, formBuilder: FormBuilder, member: MemberDetail, report: ReportView, ...PREF_VIEWS };
 export const NAV_ITEMS = [
@@ -354,7 +372,7 @@ function App() {
   const [mounted, setMounted] = useState(() => [NAV.tab]);
   useEffect(() => onNav(() => navTick((n) => n + 1)), []);
   useEffect(() => { const f = () => navTick((n) => n + 1); addEventListener('circuit:nav', f); return () => removeEventListener('circuit:nav', f); }, []);
-  useEffect(() => { initLiquid(); boot().then(() => { applyTheme(); if (S.prefs.pinHash) setLocked(true); try { migrateTrade(); } catch {} setTimeout(() => setBooted(true), 350); startEngine(); }).catch((e) => { console.error(e); setBooted(true); }); }, []);
+  useEffect(() => { initLiquid(); boot().then(() => { applyTheme(); if (S.prefs.pinHash) setLocked(true); try { migrateTrade(); } catch {} setTimeout(() => setBooted(true), 350); startEngine(); startWeb(); }).catch((e) => { console.error(e); setBooted(true); }); }, []);
   useEffect(() => { applyTheme(); const mq = matchMedia('(prefers-color-scheme: dark)'); mq.addEventListener('change', applyTheme); return () => mq.removeEventListener('change', applyTheme); }, [st.prefs.theme, st.prefs.accent]);
   useEffect(() => onError((m) => toast(m, { icon: 'warn', color: 'var(--red)', duration: 4200 })), []);
   useEffect(() => { setMounted((m) => [NAV.tab, ...m.filter((t) => t !== NAV.tab)].slice(0, 3)); }, [NAV.tab]);

@@ -116,3 +116,6 @@ export const DEFAULT_PRICEBOOK = [
   { id: 'pb-10', name: 'Labour — licensed technician', unit: 'hr', price: 110, cost: 48, category: 'Labour' },
   { id: 'pb-11', name: 'Call-out fee', unit: 'ea', price: 95, cost: 0, category: 'Labour' },
 ];
+
+// the checklist a new job starts with
+export const JOB_CHECKLIST = [{ id: 'c1', text: 'SWMS and safety data sheets checked', done: false }, { id: 'c2', text: 'Roof void, subfloor and perimeter inspected', done: false }, { id: 'c3', text: 'Thermal imaging and moisture readings taken', done: false }, { id: 'c4', text: 'Photos taken of findings and treated areas', done: false }, { id: 'c5', text: 'Customer walked through findings and re-entry times', done: false }];
