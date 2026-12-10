@@ -262,7 +262,7 @@ export async function jobReportPdf(j0) {
   doc.setFillColor(...oc.fill); doc.roundedRect(M, y - 14, CW, 34, 9, 9, 'F');
   doc.setFillColor(...oc.ink); doc.circle(M + 17, y + 3, 4, 'F');
   doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(...oc.ink); doc.text(oc.label, M + 30, y + 7);
-  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(fmt(j.completedAt || j.start || new Date(), 'dy'), W - M - 14, y + 7, { align: 'right' });
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.text(fmt(j.completedAt || rp0.signedAt || rp0.updatedAt || new Date(), 'dy'), W - M - 14, y + 7, { align: 'right' });
   y += 44;
   // facts, two columns
   doc.setFont('helvetica', 'bold'); doc.setFontSize(17); doc.setTextColor(...INK);

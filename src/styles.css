@@ -1,4 +1,4 @@
-/* Circuit — design system. Built to Apple HIG: system colors, Dynamic Type scale, Liquid Glass materials, 44pt targets. */
+/* PestX Flow — design system. Built to Apple HIG: system colors, Dynamic Type scale, Liquid Glass materials, 44pt targets. */
 @font-face{font-family:"InterVariable";src:url(__INTER__) format("woff2");font-weight:100 900;font-display:swap}
 :root{
   --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","InterVariable","Segoe UI",system-ui,sans-serif;

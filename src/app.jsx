@@ -8,6 +8,7 @@ import { initLiquid, TabPhysics, Spring } from './liquid.js';
 import { match, hashPin, uid, fmtDay, money, sleep } from './util.js';
 import { DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_PIPELINES, DEFAULT_FOLDERS, DEFAULT_FORMS, DEFAULT_PRICEBOOK } from './defaults.js';
 import { startEngine, computeAlerts, runEngine } from './automation.js';
+import { migrateTrade } from './migrate.js';
 import { Dashboard, AlertsView, BrowseView, newMenu } from './views/home.jsx';
 import { CustomersRoot, CustomerDetail } from './views/customers.jsx';
 import { JobsRoot, JobDetail } from './views/jobs.jsx';
@@ -352,7 +353,7 @@ function App() {
   const [mounted, setMounted] = useState(() => [NAV.tab]);
   useEffect(() => onNav(() => navTick((n) => n + 1)), []);
   useEffect(() => { const f = () => navTick((n) => n + 1); addEventListener('circuit:nav', f); return () => removeEventListener('circuit:nav', f); }, []);
-  useEffect(() => { initLiquid(); boot().then(() => { applyTheme(); if (S.prefs.pinHash) setLocked(true); setTimeout(() => setBooted(true), 350); startEngine(); }).catch((e) => { console.error(e); setBooted(true); }); }, []);
+  useEffect(() => { initLiquid(); boot().then(() => { applyTheme(); if (S.prefs.pinHash) setLocked(true); try { migrateTrade(); } catch {} setTimeout(() => setBooted(true), 350); startEngine(); }).catch((e) => { console.error(e); setBooted(true); }); }, []);
   useEffect(() => { applyTheme(); const mq = matchMedia('(prefers-color-scheme: dark)'); mq.addEventListener('change', applyTheme); return () => mq.removeEventListener('change', applyTheme); }, [st.prefs.theme, st.prefs.accent]);
   useEffect(() => onError((m) => toast(m, { icon: 'warn', color: 'var(--red)', duration: 4200 })), []);
   useEffect(() => { setMounted((m) => [NAV.tab, ...m.filter((t) => t !== NAV.tab)].slice(0, 3)); }, [NAV.tab]);

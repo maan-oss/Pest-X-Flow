@@ -29,6 +29,7 @@ export const DEFAULT_PIPELINES = [
 ];
 
 export const DEFAULT_SETTINGS = {
+  trade: 'pest',
   business: { name: '', legalName: '', abn: '', licence: '', email: '', phone: '', address: '', website: '' },
   tax: { name: 'GST', rate: 10 },
   numbering: { job: 'J-', quote: 'Q-', invoice: 'INV-' },
