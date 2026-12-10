@@ -1,0 +1,431 @@
+import { h, Fragment, Component, render } from 'preact';
+import { useState, useEffect, useRef, useMemo, useLayoutEffect } from 'preact/hooks';
+import { S, boot, useStore, list, get, can, save, saveSettings, savePrefs, events, onError, resolveMember, labelOf } from './store.js';
+import { NAV, initNav, go, push, pop, onNav, stack, clearAnim, SPLIT, open, setLayoutRef } from './nav.js';
+import { Icon, APP_ICON , WORDMARK } from './icons.jsx';
+import { useLayout, Overlays, Toasts, toast, present, Sheet, Btn, Field, Input, Select, Avatar, openMenu, Search, Ico, Pill, Empty, confirmBox, TooltipLayer } from './ui.jsx';
+import { initLiquid, TabPhysics, Spring } from './liquid.js';
+import { match, hashPin, uid, fmtDay, money, sleep } from './util.js';
+import { DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_PIPELINES, DEFAULT_FOLDERS, DEFAULT_FORMS, DEFAULT_PRICEBOOK } from './defaults.js';
+import { startEngine, computeAlerts, runEngine } from './automation.js';
+import { Dashboard, AlertsView, BrowseView, newMenu } from './views/home.jsx';
+import { CustomersRoot, CustomerDetail } from './views/customers.jsx';
+import { JobsRoot, JobDetail } from './views/jobs.jsx';
+import { ScheduleRoot } from './views/schedule.jsx';
+import { TasksRoot } from './views/tasks.jsx';
+import { PipelineRoot } from './views/pipeline.jsx';
+import { QuotesRoot, InvoicesRoot, DocEditor, MoneyRoot } from './views/money.jsx';
+import { DocumentsRoot } from './views/documents.jsx';
+import { FormsRoot, FormBuilder } from './views/forms.jsx';
+import { TeamRoot, MemberDetail } from './views/team.jsx';
+import { ReportsRoot, ReportView } from './views/reports.jsx';
+import { PreferencesRoot, PREF_VIEWS, ImportRoot } from './views/settings.jsx';
+
+const ROOTS = { home: Dashboard, alerts: AlertsView, browse: BrowseView, customers: CustomersRoot, jobs: JobsRoot, schedule: ScheduleRoot, tasks: TasksRoot, pipeline: PipelineRoot, quotes: QuotesRoot, invoices: InvoicesRoot, money: MoneyRoot, documents: DocumentsRoot, forms: FormsRoot, team: TeamRoot, reports: ReportsRoot, preferences: PreferencesRoot, import: ImportRoot };
+const VIEWS = { customer: CustomerDetail, job: JobDetail, quote: DocEditor, invoice: DocEditor, formBuilder: FormBuilder, member: MemberDetail, report: ReportView, ...PREF_VIEWS };
+export const NAV_ITEMS = [
+  { group: null, items: [{ tab: 'home', label: 'Home', icon: 'home' }, { tab: 'alerts', label: 'Alerts', icon: 'bell' }] },
+  { group: 'Work', items: [{ tab: 'jobs', label: 'Jobs', icon: 'wrench', mod: 'jobs' }, { tab: 'schedule', label: 'Schedule', icon: 'calendar', mod: 'schedule' }, { tab: 'tasks', label: 'Tasks', icon: 'tasks', mod: 'tasks' }, { tab: 'forms', label: 'Forms', icon: 'form', mod: 'forms' }] },
+  { group: 'Clients & sales', items: [{ tab: 'customers', label: 'Customers', icon: 'people', mod: 'customers' }, { tab: 'pipeline', label: 'Pipeline', icon: 'columns', mod: 'pipeline' }, { tab: 'quotes', label: 'Quotes', icon: 'quote', mod: 'quotes' }, { tab: 'invoices', label: 'Invoices', icon: 'receipt', mod: 'invoices' }] },
+  { group: 'Business', items: [{ tab: 'money', label: 'Income & expenses', icon: 'wallet', mod: 'money' }, { tab: 'documents', label: 'Documents', icon: 'folder', mod: 'documents' }, { tab: 'team', label: 'Team', icon: 'idcard', mod: 'team' }, { tab: 'reports', label: 'Reports', icon: 'chart', mod: 'reports' }] },
+];
+// iOS tab bars draw every symbol filled, selected or not
+const TAB_FILL = { home: 'home.f', customers: 'people.f', jobs: 'wrench.f', schedule: 'calendar.f', browse: 'grid.f' };
+const PHONE_TABS = [{ tab: 'home', label: 'Home', icon: 'home' }, { tab: 'customers', label: 'Customers', icon: 'people', mod: 'customers' }, { tab: 'jobs', label: 'Jobs', icon: 'wrench', mod: 'jobs' }, { tab: 'schedule', label: 'Schedule', icon: 'calendar', mod: 'schedule' }, { tab: 'browse', label: 'Browse', icon: 'grid' }];
+
+class Boundary extends Component {
+  state = { err: null };
+  componentDidCatch(err) { console.error(err); this.setState({ err }); }
+  render({ children }, { err }) {
+    if (err) return <div class="page"><div class="content" style="padding-top:100px"><Empty icon="warn" title="This view hit a problem" message="Your data is safe. Reload the view to continue." action={<Btn kind="filled" onClick={() => this.setState({ err: null })}>Reload view</Btn>} /></div></div>;
+    return children;
+  }
+}
+
+function applyTheme() {
+  const p = S.prefs || {};
+  const dark = p.theme === 'dark' || ((p.theme || 'auto') === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  try { localStorage.setItem('circuit:theme', (p.theme || 'auto') === 'auto' ? 'auto' : p.theme); } catch {}
+  const acc = p.accent && p.accent !== 'blue' ? `var(--${p.accent})` : '';
+  document.documentElement.style.setProperty('--accent', acc || 'var(--blue)');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#000000' : '#F2F2F7');
+}
+
+// ---------- shell ----------
+function Sidebar({ hidden, onToggle }) {
+  const st = useStore();
+  const ref = useRef();
+  const closed = st.prefs.sbClosed || {};
+  const alerts = useMemo(() => computeAlerts(), [st.version]);
+  const seen = new Set(st.prefs.seenAlerts || []);
+  const unseen = alerts.filter((a) => a.sev >= 2 && !seen.has(a.id)).length;
+  const counts = useMemo(() => ({
+    tasks: list('tasks').filter((t) => t.status !== 'done' && t.due && new Date(t.due) < new Date(new Date().setHours(23, 59)) && (!t.assignee || t.assignee === S.member?.id)).length,
+    invoices: alerts.filter((a) => a.c === 'invoices').length,
+    alerts: unseen,
+  }), [st.version]);
+  // The selection highlight lives inside the selected row, so it always matches the row exactly (size, position,
+  // collapsing groups, scrolling). When the selection changes it glides from the previous row to the new one.
+  const shown = useRef(NAV.tab), from = useRef(null);
+  if (shown.current !== NAV.tab) {
+    // Measure the outgoing highlight before the new selection is drawn (the DOM still shows the old one here).
+    const old = ref.current?.querySelector('.sb-item.on .sb-pill');
+    from.current = old && !old.closest('.sb-group.closed') ? old.getBoundingClientRect() : null;
+    shown.current = NAV.tab;
+  }
+  useLayoutEffect(() => {
+    const pill = ref.current?.querySelector('.sb-item.on .sb-pill');
+    const prev = from.current; from.current = null;
+    // Keep the selected row in view when you arrive somewhere from search, a link or a shortcut
+    const row = pill?.parentElement, box = ref.current;
+    if (row && box && !row.closest('.sb-group.closed')) { const r = row.getBoundingClientRect(), b = box.getBoundingClientRect(); if (r.top < b.top + 4 || r.bottom > b.bottom - 4) row.scrollIntoView({ block: 'nearest', behavior: prev ? 'smooth' : 'auto' }); }
+    if (!pill || !prev || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const now = pill.getBoundingClientRect();
+    const dy = prev.top - now.top; if (Math.abs(dy) < 1) return;
+    Spring(dy, (v) => { pill.style.transform = Math.abs(v) > 0.05 ? `translateY(${v.toFixed(2)}px)` : ''; }, 0.05).to(0, { response: 0.41, damping: 0.848 });
+  }, [NAV.tab]);
+  const b = st.settings?.business || {};
+  const me = st.member;
+  return <aside class="sidebar glass" aria-label="Sidebar">
+    <div class="sb-head">
+      {APP_ICON(30)}
+      <div class="grow" style="min-width:0"><div class="sb-name clamp2">{b.name ? b.name : WORDMARK()}</div><div class={`sync ${st.sync === 'saving' ? 'saving' : st.sync === 'error' ? 'err' : st.sync === 'off' ? 'off' : ''}`}><i />{st.sync === 'saving' ? 'Saving…' : st.sync === 'error' ? 'Not saved' : st.mode === 'cloud' ? 'Synced' : st.ephemeral ? 'Not saved' : 'On this device'}</div></div>
+      {can('customers', 2) && <button class="icon-btn" aria-label="New" title="New" onClick={(e) => openMenu(e, newMenu())}><Icon name="compose" size={20} /></button>}
+      <button class="icon-btn" aria-label="Hide sidebar" title="Hide sidebar (⌘\\)" onClick={onToggle}><Icon name="sidebar" size={20} /></button>
+    </div>
+    <button class="sb-search" onClick={() => openPalette()}><Icon name="search" size={15} />Search<span class="kbd">⌘K</span></button>
+    <nav class="sb-scroll" ref={ref}>
+      {NAV_ITEMS.map((g) => {
+        const items = g.items.filter((i) => !i.mod || can(i.mod));
+        if (!items.length) return null;
+        const isClosed = g.group && closed[g.group];
+        return <div class={`sb-group ${isClosed ? 'closed' : ''}`} style={!g.group ? 'margin-top:4px' : ''}>
+          {g.group && <button class="sb-gt" onClick={() => savePrefs({ sbClosed: { ...closed, [g.group]: !isClosed } })} aria-expanded={!isClosed}>{g.group}<Icon name="chevD" size={13} sw={2.4} /></button>}
+          <div class="sb-items"><div>{items.map((i) => <button data-tab={i.tab} class={`sb-item ${NAV.tab === i.tab ? 'on' : ''}`} aria-current={NAV.tab === i.tab ? 'page' : undefined} onClick={() => go(i.tab, true)}>
+            {NAV.tab === i.tab && <span class="sb-pill" aria-hidden="true" />}<Icon name={i.icon} size={19} /><span class="sb-l">{i.label}</span>
+            {i.tab === 'alerts' && counts.alerts > 0 ? <span class="badge badge-dot" style="margin-left:auto">{counts.alerts}</span> : counts[i.tab] ? <span class="cnt">{counts[i.tab]}</span> : null}
+          </button>)}</div></div>
+        </div>;
+      })}
+      <div class="sb-group">
+        {can('customers', 2) && <button data-tab="import" class={`sb-item ${NAV.tab === 'import' ? 'on' : ''}`} aria-current={NAV.tab === 'import' ? 'page' : undefined} onClick={() => go('import', true)}>{NAV.tab === 'import' && <span class="sb-pill" aria-hidden="true" />}<Icon name="importDoc" size={19} /><span class="sb-l">Import from Excel</span></button>}
+        <button data-tab="preferences" class={`sb-item ${NAV.tab === 'preferences' ? 'on' : ''}`} aria-current={NAV.tab === 'preferences' ? 'page' : undefined} onClick={() => go('preferences', true)}>{NAV.tab === 'preferences' && <span class="sb-pill" aria-hidden="true" />}<Icon name="gear" size={19} /><span class="sb-l">Settings</span></button>
+      </div>
+    </nav>
+    <div class="sb-foot">
+      <button class="sb-me" onClick={(e) => openMenu(e, meMenu())}><Avatar name={me?.name || st.me?.name || 'You'} c={me?.color} size={30} /><div class="grow" style="min-width:0;text-align:left"><div class="ellip" style="font-size:13px;font-weight:600">{me?.name || st.me?.name || 'You'}</div><div class="ellip c1 muted">{me?.role || (st.isOwner ? 'Owner' : 'Guest')}</div></div><Icon name="chevUD" size={14} style="color:var(--label3)" /></button>
+    </div>
+  </aside>;
+}
+function meMenu() {
+  return [
+    S.member && { label: 'My profile', icon: 'person', onClick: () => open('team', S.member.id) },
+    { label: 'Appearance', icon: 'sun', onClick: () => { go('preferences'); push('prefAppearance'); } },
+    S.prefs.pinHash && { label: 'Lock now', icon: 'lock', onClick: () => window.dispatchEvent(new Event('circuit:lock')) },
+    { sep: true },
+    { label: 'Keyboard shortcuts', icon: 'info', onClick: () => present(Shortcuts) },
+  ];
+}
+const Shortcuts = ({ close }) => <Sheet close={close} title="Keyboard shortcuts" size="sm" cancel={null}><div class="list">{[['Search everything', '⌘ K'], ['Show or hide sidebar', '⌘ \\'], ['Go to Home / Jobs / Customers', 'G then H / J / C'], ['New item', 'N'], ['Close a sheet or menu', 'Esc']].map(([a, k]) => <div class="lr"><div class="grow">{a}</div><span class="kbd" style="font-size:12px">{k}</span></div>)}</div></Sheet>;
+
+function TabBar({ hidden }) {
+  const st = useStore();
+  const ref = useRef(), tp = useRef(), cur = useRef();
+  const tabs = PHONE_TABS.filter((t) => !t.mod || can(t.mod));
+  const active = tabs.some((t) => t.tab === NAV.tab) ? NAV.tab : 'browse';
+  const ai = tabs.findIndex((t) => t.tab === active);
+  cur.current = tabs;
+  // iOS 26 tab bar: the platter swells under the finger and the selection lifts into a liquid lens that follows it
+  useLayoutEffect(() => {
+    const bar = ref.current;
+    const p = TabPhysics(bar, { inner: bar.querySelector('.tabs-in'), pill: bar.querySelector('.tab-lens'), drop: bar.querySelector('.tab-drop'), bg: bar.querySelector('.tabs-bg'), tint: bar.querySelector('.tabs-tint'),
+      items: () => Array.from(bar.querySelectorAll('.tabs-in>.tab')), itemSel: '.tabs-in>.tab', onPick: (i) => { const t = cur.current[i]; if (t) go(t.tab, NAV.tab === t.tab); } });
+    tp.current = p; document.fonts?.ready.then(() => p.measure());
+    return () => p.destroy();
+  }, []);
+  useLayoutEffect(() => { tp.current?.measure(); }, [tabs.length]);
+  useLayoutEffect(() => { tp.current?.select(ai, true); }, [ai, tabs.length]);
+  const alerts = useMemo(() => computeAlerts().filter((a) => a.sev >= 2 && !(st.prefs.seenAlerts || []).includes(a.id)).length, [st.version]);
+  return <>
+    <nav class={`tabbar ${hidden ? 'hidden' : ''}`} ref={ref} aria-label="Tabs">
+      <div class="tabs-bg glass" aria-hidden="true" />
+      <div class="tabs-in">
+        <span class="tab-lens" aria-hidden="true" />
+        {tabs.map((t) => <button data-tab={t.tab} class={`tab ${active === t.tab ? 'on' : ''}`} aria-current={active === t.tab ? 'page' : undefined} onClick={() => go(t.tab, NAV.tab === t.tab)}>
+          <span class="ic"><Icon name={TAB_FILL[t.tab] || t.icon} size={24} sw={1.8} /></span><span class="tab-l">{t.label}</span>
+          {t.tab === 'browse' && alerts > 0 && <span class="badge">{alerts}</span>}
+        </button>)}
+        <div class="tabs-tint" aria-hidden="true">{tabs.map((t) => <span class="tab"><span class="ic"><Icon name={TAB_FILL[t.tab] || t.icon} size={24} sw={1.8} /></span><span class="tab-l">{t.label}</span>{t.tab === 'browse' && alerts > 0 && <span class="badge">{alerts}</span>}</span>)}</div>
+        <span class="tab-drop" aria-hidden="true" />
+      </div>
+    </nav>
+    <button class={`tab-search glass ${hidden ? 'hidden' : ''}`} aria-label="Search" onClick={() => openPalette()}><Icon name="search" size={24} sw={2} /></button>
+  </>;
+}
+
+// ---------- Search (Spotlight-style) ----------
+export function openPalette(q = '') {
+  // Phones only raise the keyboard for focus that happens inside the tap itself: focus a stand-in field now,
+  // then hand focus to the real search field once the palette is on screen.
+  if (matchMedia('(pointer:coarse)').matches) {
+    const t = document.createElement('input'); t.setAttribute('aria-hidden', 'true'); t.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px';
+    document.body.appendChild(t); t.focus(); setTimeout(() => t.remove(), 1200);
+  }
+  return present(Palette, { q }, { sheet: false });
+}
+function Palette({ close, q: q0 }) {
+  const [q, setQ] = useState(q0);
+  const touch = matchMedia('(pointer:coarse)').matches;
+  const [i, setI] = useState(touch ? -1 : 0);
+  const [closing, setClosing] = useState(false);
+  const inp = useRef();
+  useEffect(() => { const t = setTimeout(() => inp.current?.focus({ preventScroll: true }), 30); return () => clearTimeout(t); }, []);
+  const done = (fn) => { setClosing(true); setTimeout(() => { close(); fn?.(); }, 140); };
+  const res = useMemo(() => {
+    const out = [];
+    const add = (group, arr) => arr.length && out.push({ group, arr });
+    const nav = [...NAV_ITEMS.flatMap((g) => g.items), { tab: 'import', label: 'Import from Excel', icon: 'importDoc' }, { tab: 'preferences', label: 'Settings', icon: 'gear' }].filter((x) => (!x.mod || can(x.mod)) && match(q, x.label));
+    if (!q) { add('Go to', nav.slice(0, 6).map((x) => ({ icon: x.icon, title: x.label, run: () => go(x.tab, true) }))); add('Create', newMenu().filter((x) => x && !x.sep).map((x) => ({ icon: x.icon, title: x.label, run: x.onClick }))); return out; }
+    if (can('customers')) add('Customers', list('customers').filter((c) => match(q, c.name, c.email, c.phone, c.mobile, c.address, c.company)).slice(0, 6).map((c) => ({ icon: c.type === 'Residential' ? 'house' : 'building', title: c.name, sub: c.address || c.email, run: () => open('customers', c.id) })));
+    if (can('customers')) add('Contacts', list('contacts').filter((c) => match(q, c.name, c.email, c.mobile)).slice(0, 4).map((c) => ({ icon: 'person', title: c.name, sub: get('customers', c.customerId)?.name, run: () => open('customers', c.customerId) })));
+    if (can('jobs')) add('Jobs', list('jobs').filter((j) => match(q, j.number, j.title, get('customers', j.customerId)?.name)).slice(0, 6).map((j) => ({ icon: 'wrench', title: `${j.number} · ${j.title}`, sub: `${get('customers', j.customerId)?.name || ''} · ${j.status}`, run: () => open('jobs', j.id) })));
+    if (can('quotes')) add('Quotes', list('quotes').filter((x) => match(q, x.number, x.title, get('customers', x.customerId)?.name)).slice(0, 4).map((x) => ({ icon: 'quote', title: `${x.number} · ${get('customers', x.customerId)?.name || ''}`, sub: x.status, run: () => open('quotes', x.id) })));
+    if (can('invoices')) add('Invoices', list('invoices').filter((x) => match(q, x.number, get('customers', x.customerId)?.name)).slice(0, 4).map((x) => ({ icon: 'receipt', title: `${x.number} · ${get('customers', x.customerId)?.name || ''}`, sub: fmtDay(x.issueDate), run: () => open('invoices', x.id) })));
+    if (can('pipeline')) add('Deals', list('deals').filter((x) => match(q, x.title, x.contactName)).slice(0, 4).map((x) => ({ icon: 'columns', title: x.title, sub: money(x.value), run: () => open('deals', x.id) })));
+    if (can('tasks')) add('Tasks', list('tasks').filter((x) => match(q, x.title)).slice(0, 4).map((x) => ({ icon: 'tasks', title: x.title, sub: x.status === 'done' ? 'Completed' : fmtDay(x.due), run: () => open('tasks', x.id) })));
+    if (can('documents')) add('Documents', list('documents').filter((x) => match(q, x.name)).slice(0, 4).map((x) => ({ icon: 'doc', title: x.name, run: () => open('documents', x.id) })));
+    if (can('team')) add('Team', list('team').filter((x) => match(q, x.name, x.email, x.role)).slice(0, 4).map((x) => ({ icon: 'idcard', title: x.name, sub: x.role, run: () => open('team', x.id) })));
+    add('Go to', nav.map((x) => ({ icon: x.icon, title: x.label, run: () => go(x.tab, true) })));
+    return out;
+  }, [q]);
+  const flat = res.flatMap((g) => g.arr);
+  useEffect(() => setI(touch && !q ? -1 : 0), [q]);
+  const key = (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); setI((x) => Math.min(flat.length - 1, x + 1)); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setI((x) => Math.max(0, x - 1)); }
+    else if (e.key === 'Enter' && flat[i]) { e.preventDefault(); done(flat[i].run); }
+    else if (e.key === 'Escape') done();
+  };
+  useEffect(() => { document.querySelector('.pal-i.on')?.scrollIntoView({ block: 'nearest' }); }, [i]);
+  let n = -1;
+  return <div class={`overlay ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" aria-label="Search">
+    <div class="backdrop" onClick={() => done()} />
+    <div class="palette glass-strong" onKeyDown={key}>
+      <div class="pal-in"><Icon name="search" size={22} style="color:var(--label2)" /><input ref={inp} autofocus value={q} placeholder={touch ? 'Search' : 'Search customers, jobs, invoices…'} enterKeyHint="search" autocomplete="off" autocorrect="off" spellcheck={false} onInput={(e) => setQ(e.currentTarget.value)} aria-label="Search" /><button class="btn plain sm" onClick={() => done()}>Cancel</button></div>
+      <div class="pal-res">
+        {res.map((g) => <><div class="pal-g">{g.group}</div>{g.arr.map((r) => { n++; const idx = n; return <button class={`pal-i ${idx === i ? 'on' : ''}`} onPointerMove={(e) => e.pointerType === 'mouse' && setI(idx)} onClick={() => done(r.run)}><Ico name={r.icon} soft /><div class="grow" style="min-width:0"><div class="ellip">{r.title}</div>{r.sub && <div class="c1 muted ellip">{r.sub}</div>}</div>{idx === i && <Icon name="arrowR" size={16} />}</button>; })}</>)}
+        {!flat.length && <div class="empty" style="padding:28px"><p>No results for “{q}”</p></div>}
+      </div>
+    </div>
+  </div>;
+}
+
+// ---------- Onboarding ----------
+function Welcome({ onDone }) {
+  const [step, setStep] = useState(0);
+  const [v, setV] = useState({ name: 'PestX', owner: S.me?.name || '', email: S.me?.email || '', phone: '', abn: '', licence: '' });
+  const [busy, setBusy] = useState(false), [err, setErr] = useState('');
+  const set = (k) => (x) => setV({ ...v, [k]: x });
+  const finish = async () => {
+    if (!v.name.trim()) { setStep(1); return setErr('Add your business name'); }
+    setBusy(true);
+    try {
+      await saveSettings({ ...DEFAULT_SETTINGS, business: { ...DEFAULT_SETTINGS.business, name: v.name.trim(), email: v.email, phone: v.phone, abn: v.abn, licence: v.licence }, setupDone: true, createdAt: new Date().toISOString() });
+      for (const g of DEFAULT_GROUPS) save('groups', g, { silent: true, skipHooks: true });
+      for (const p of DEFAULT_PIPELINES) save('pipelines', p, { silent: true, skipHooks: true });
+      for (const f of DEFAULT_FOLDERS) save('folders', f, { silent: true, skipHooks: true });
+      for (const f of DEFAULT_FORMS) save('formTemplates', f, { silent: true, skipHooks: true });
+      for (const p of DEFAULT_PRICEBOOK) save('pricebook', p, { silent: true, skipHooks: true });
+      if (!list('team').some((m) => m.role === 'Owner')) save('team', { id: uid('m'), name: v.owner.trim() || 'Owner', email: v.email, phone: v.phone, role: 'Owner', color: 'var(--orange)', active: true, quals: [], training: [], startedAt: new Date().toISOString() }, { silent: true, skipHooks: true });
+      resolveMember();
+      onDone();
+    } catch (e) { setErr(e.message || 'Couldn’t finish setup'); setBusy(false); }
+  };
+  const features = [['people', 'var(--blue)', 'Every customer, site and asset', 'Contacts, multiple locations, service history and reminders in one place.'], ['ant', 'var(--orange)', 'Jobs, inspections and photos', 'Book inspections and treatments, assign your team, take photos and fill forms on site.'], ['receipt', 'var(--green)', 'Quotes, invoices and payments', 'Click to quote, click to invoice, card payments and automatic chasing.'], ['doc', 'var(--purple)', 'Reports in a tap', 'Inspection reports with photos for customers, and income, pipeline and team reports for you.']];
+  return <div class="lock" style="overflow-y:auto;justify-content:flex-start;padding:max(48px,env(safe-area-inset-top)) 24px 40px">
+    <div style="width:100%;max-width:520px;margin:auto" key={step}>
+      {step === 0 && <div class="col" style="align-items:center;gap:0">
+        <div class="splash-mark" style="width:96px;height:96px">{APP_ICON(96)}</div>
+        <h1 class="t-lt tc mt24 rise" style="font-size:40px">Welcome to {WORDMARK('lg')}</h1>
+        <p class="muted tc mt8 rise" style="animation-delay:80ms;font-size:17px">Jobs, inspections and reports for pest control.</p>
+        <div class="col gap20 mt24 stg" style="width:100%;margin-top:36px">{features.map(([ic, c, t, d]) => <div class="row gap16" style="align-items:flex-start"><Ico name={ic} c={c} size="lg" /><div><div class="head" style="font-size:16px">{t}</div><div class="muted sub mt8" style="margin-top:2px">{d}</div></div></div>)}</div>
+        <Btn kind="filled" size="lg" block class="mt24" onClick={() => setStep(1)} >Continue</Btn>
+        {S.mode === 'local' && <p class="c1 faint tc mt16" style="max-width:380px">Open PestX Flow inside Claude to sync your data across your phone, computer and team. Right now it saves on this device.</p>}
+      </div>}
+      {step === 1 && <div class="col gap16 rise">
+        <button class="back" style="align-self:flex-start;margin-left:-8px" onClick={() => setStep(0)}><Icon name="chevL" size={24} sw={2.1} />Back</button>
+        <div><h1 class="t1">Your business</h1><p class="muted mt8">This appears on quotes, invoices and emails. You can change it any time.</p></div>
+        <Field label="Business name" error={err}><Input value={v.name} onChange={(x) => { set('name')(x); setErr(''); }} autofocus placeholder="e.g. PestX" /></Field>
+        <div class="form-grid">
+          <Field label="Your name"><Input value={v.owner} onChange={set('owner')} autocomplete="name" /></Field>
+          <Field label="Email"><Input type="email" value={v.email} onChange={set('email')} autocomplete="email" /></Field>
+          <Field label="Phone"><Input type="tel" value={v.phone} onChange={set('phone')} inputmode="tel" /></Field>
+          <Field label="ABN"><Input value={v.abn} onChange={set('abn')} inputmode="numeric" /></Field>
+          <Field label="Pest management licence" class="span2"><Input value={v.licence} onChange={set('licence')} /></Field>
+        </div>
+        {err && err !== 'Add your business name' && <div class="ferr">{err}</div>}
+        <Btn kind="filled" size="lg" block disabled={busy} onClick={() => finish()}>{busy ? 'Setting up…' : 'Start using PestX Flow'}</Btn>
+      </div>}
+    </div>
+  </div>;
+}
+
+// ---------- Lock screen ----------
+function LockScreen({ onUnlock }) {
+  const [pin, setPin] = useState(''), [shake, setShake] = useState(false), [wait, setWait] = useState(0);
+  const tries = useRef(0);
+  useEffect(() => { if (wait <= 0) return; const t = setTimeout(() => setWait((w) => w - 1), 1000); return () => clearTimeout(t); }, [wait]);
+  const press = async (d) => {
+    if (wait) return;
+    const p = (pin + d).slice(0, 6);
+    setPin(p);
+    if (p.length === 6) {
+      const ok = (await hashPin(p, S.prefs.pinSalt || '')) === S.prefs.pinHash;
+      if (ok) { tries.current = 0; onUnlock(); return; }
+      tries.current++; setShake(true); navigator.vibrate?.(60);
+      setTimeout(() => { setShake(false); setPin(''); if (tries.current >= 5) { setWait(30); tries.current = 0; } }, 450);
+    }
+  };
+  useEffect(() => { const k = (e) => { if (/^\d$/.test(e.key)) press(e.key); if (e.key === 'Backspace') setPin((x) => x.slice(0, -1)); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); });
+  return <div class="lock" role="dialog" aria-label="Locked">
+    <Icon name="lock" size={26} />
+    <div class="head" style="font-size:20px">{wait ? `Try again in ${wait}s` : 'Enter Passcode'}</div>
+    <div class={`pin-dots ${shake ? 'shake' : ''}`} aria-live="polite" aria-label={`${pin.length} of 6 digits`}>{Array.from({ length: 6 }).map((_, i) => <i class={i < pin.length ? 'on' : ''} />)}</div>
+    <div class="keypad mt16">{['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d, i) => <button class="key" onClick={() => press(d)}>{d}<small>{['', 'ABC', 'DEF', 'GHI', 'JKL', 'MNO', 'PQRS', 'TUV', 'WXYZ'][i]}</small></button>)}<span /><button class="key" onClick={() => press('0')}>0</button><button class="key ghost" aria-label="Delete" onClick={() => setPin(pin.slice(0, -1))}><Icon name="delKey" size={26} /></button></div>
+  </div>;
+}
+
+// ---------- App ----------
+function Pages({ tab, layout, active }) {
+  const st = useStore();
+  const s = NAV.stacks[tab] || [];
+  const Root = ROOTS[tab] || Dashboard;
+  const split = layout === 'desktop' && SPLIT[tab] && s[0]?.v === SPLIT[tab];
+  const rest = split ? s.slice(1) : s;
+  const entries = [{ v: '__root', k: 'root' }, ...rest];
+  const anim = active ? NAV.anim : null;
+  const slide = layout !== 'desktop';
+  const all = anim === 'pop' && NAV.popped && !split ? [...entries, NAV.popped] : entries;
+  const topIdx = all.length - 1;
+  const ref = useRef();
+  // iOS edge-swipe back
+  useEffect(() => {
+    const el = ref.current; if (!el || layout !== 'phone') return;
+    let s0 = null;
+    const pages = () => [...el.querySelectorAll(':scope > .page-wrap')];
+    const down = (e) => { if (e.pointerType !== 'touch' || e.clientX > 22 || (NAV.stacks[tab] || []).length === 0) return; s0 = { x: e.clientX, t: Date.now(), dx: 0 }; };
+    const move = (e) => { if (!s0) return; s0.dx = Math.max(0, e.clientX - s0.x); const p = pages(); const top = p.at(-1), under = p.at(-2); if (!top || !under) return; top.style.transition = under.style.transition = 'none'; top.style.transform = `translateX(${s0.dx}px)`; under.style.visibility = 'visible'; under.style.transform = `translateX(${-28 + (s0.dx / innerWidth) * 28}%)`; };
+    const up = () => { if (!s0) return; const p = pages(); const top = p.at(-1), under = p.at(-2); const v = s0.dx / Math.max(1, Date.now() - s0.t); const go = s0.dx > innerWidth * 0.35 || v > 0.5; if (top && under) { top.style.transition = under.style.transition = 'transform 300ms var(--ease-ios)'; top.style.transform = go ? 'translateX(100%)' : ''; under.style.transform = go ? '' : 'translateX(-28%)'; setTimeout(() => { top.style.transition = under.style.transition = top.style.transform = under.style.transform = ''; under.style.visibility = ''; if (go) { stack().pop(); NAV.anim = null; NAV.popped = null; NAV.seq++; window.dispatchEvent(new Event('circuit:nav')); } }, 300); } s0 = null; };
+    el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    return () => { el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+  }, [layout, tab]);
+  return <div class="stack" ref={ref}>
+    {all.map((e, i) => {
+      let cls = '';
+      const isTop = i === topIdx, isUnder = i === topIdx - 1;
+      if (anim === 'push' && isTop && i > 0) cls = slide ? 'push-in' : 'pg-in';
+      if (anim === 'push' && isUnder && slide) cls = 'push-under';
+      if (anim === 'pop' && isTop && e === NAV.popped) cls = slide ? 'pop-out' : 'pg-out';
+      if (anim === 'pop' && isUnder && slide) cls = 'pop-under';
+      const visible = isTop || ((anim === 'push' || anim === 'pop') && isUnder && slide) || (anim === 'pop' && isUnder);
+      const V = e.v === '__root' ? Root : VIEWS[e.v];
+      if (!V) return null;
+      const back = i > 0 ? () => pop() : null;
+      const prev = all[i - 1];
+      const backLabel = i === 1 ? (NAV_ITEMS.flatMap((g) => g.items).find((x) => x.tab === tab)?.label || { preferences: 'Settings', browse: 'Browse', import: 'Import' }[tab] || 'Back') : prev?.p?.title || 'Back';
+      return <div key={e.k} class={`page-wrap ${cls}`} style={`position:absolute;inset:0;${visible ? '' : 'visibility:hidden;pointer-events:none'}`} aria-hidden={!isTop}>
+        <Boundary><V {...(e.p || {})} view={e.v} back={back} backLabel={backLabel} sel={e.v === '__root' && split ? s[0] : undefined} layout={layout} /></Boundary>
+      </div>;
+    })}
+  </div>;
+}
+
+function App() {
+  const st = useStore();
+  const layout = useLayout();
+  setLayoutRef(layout);
+  const [, navTick] = useState(0);
+  const [locked, setLocked] = useState(false);
+  const [sbHidden, setSbHidden] = useState(() => layout === 'tablet');
+  const [booted, setBooted] = useState(false);
+  const [mounted, setMounted] = useState(() => [NAV.tab]);
+  useEffect(() => onNav(() => navTick((n) => n + 1)), []);
+  useEffect(() => { const f = () => navTick((n) => n + 1); addEventListener('circuit:nav', f); return () => removeEventListener('circuit:nav', f); }, []);
+  useEffect(() => { initLiquid(); boot().then(() => { applyTheme(); if (S.prefs.pinHash) setLocked(true); setTimeout(() => setBooted(true), 350); startEngine(); }).catch((e) => { console.error(e); setBooted(true); }); }, []);
+  useEffect(() => { applyTheme(); const mq = matchMedia('(prefers-color-scheme: dark)'); mq.addEventListener('change', applyTheme); return () => mq.removeEventListener('change', applyTheme); }, [st.prefs.theme, st.prefs.accent]);
+  useEffect(() => onError((m) => toast(m, { icon: 'warn', color: 'var(--red)', duration: 4200 })), []);
+  useEffect(() => { setMounted((m) => [NAV.tab, ...m.filter((t) => t !== NAV.tab)].slice(0, 3)); }, [NAV.tab]);
+  useEffect(() => { if (NAV.anim) { const t = setTimeout(clearAnim, 470); return () => clearTimeout(t); } }, [NAV.seq]);
+  useEffect(() => { setSbHidden(layout === 'tablet'); }, [layout]);
+  // auto-lock after inactivity
+  useEffect(() => {
+    if (!st.prefs.pinHash) return;
+    let t; const mins = st.prefs.autoLock ?? 5;
+    const reset = () => { clearTimeout(t); if (mins > 0) t = setTimeout(() => setLocked(true), mins * 60e3); };
+    const lockNow = () => setLocked(true);
+    const vis = () => { if (document.hidden) { sessionStorage.setItem('circuit.hiddenAt', Date.now()); } else { const h = +sessionStorage.getItem('circuit.hiddenAt') || 0; if (h && Date.now() - h > mins * 60e3) setLocked(true); } };
+    ['pointerdown', 'keydown'].forEach((e) => addEventListener(e, reset)); addEventListener('circuit:lock', lockNow); document.addEventListener('visibilitychange', vis); reset();
+    return () => { clearTimeout(t); ['pointerdown', 'keydown'].forEach((e) => removeEventListener(e, reset)); removeEventListener('circuit:lock', lockNow); document.removeEventListener('visibilitychange', vis); };
+  }, [st.prefs.pinHash, st.prefs.autoLock]);
+  // keyboard shortcuts
+  useEffect(() => {
+    let g = 0;
+    const k = (e) => {
+      const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); return; }
+      if ((e.metaKey || e.ctrlKey) && e.key === '\\') { e.preventDefault(); setSbHidden((x) => !x); return; }
+      if (typing || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.overlay,.menu-layer')) return;
+      if (e.key === '/') { e.preventDefault(); openPalette(); }
+      if (e.key === 'n' && can('customers', 2)) { e.preventDefault(); openMenu({ clientX: innerWidth / 2 - 110, clientY: 120 }, newMenu()); }
+      if (e.key === 'g') { g = Date.now(); return; }
+      if (Date.now() - g < 900) { const m = { h: 'home', j: 'jobs', c: 'customers', s: 'schedule', t: 'tasks', i: 'invoices', q: 'quotes', p: 'pipeline', r: 'reports' }[e.key]; if (m) go(m, true); g = 0; }
+    };
+    addEventListener('keydown', k); return () => removeEventListener('keydown', k);
+  }, []);
+
+  const ready = st.ready && booted;
+  const needsSetup = ready && !st.settings?.setupDone;
+  const canSetup = st.isOwner || st.mode === 'local' || st.dbAdmin;
+  const pending = ready && !needsSetup && !st.member && st.mode === 'cloud' && !st.isOwner;
+  return <ActiveShell>
+    <div class={`app ${sbHidden ? 'sb-hidden' : ''}`} data-l={layout}>
+      {ready && !needsSetup && !pending && <>
+        {layout !== 'phone' && <><Sidebar hidden={sbHidden} onToggle={() => setSbHidden(true)} /><button class="sb-toggle icon-btn" aria-label="Show sidebar" data-tip="Show sidebar" onClick={() => setSbHidden(false)}><Icon name="sidebar" size={20} /></button><div class="scrim sbs" onClick={() => setSbHidden(true)} /></>}
+        <main class="main" onClick={() => { if (layout === 'tablet' && !sbHidden) setSbHidden(true); }}>
+          {mounted.map((t) => <div key={t} class={t === NAV.tab ? 'tab-live' : ''} style={t === NAV.tab ? 'position:absolute;inset:0' : 'position:absolute;inset:0;visibility:hidden;pointer-events:none'} aria-hidden={t !== NAV.tab}><Pages tab={t} layout={layout} active={t === NAV.tab} /></div>)}
+        </main>
+        {layout === 'phone' && <TabBar hidden={false} />}
+      </>}
+      {needsSetup && (canSetup ? <Welcome onDone={() => { go('home'); toast('You’re all set', { icon: 'checkCircle' }); setTimeout(() => runEngine(true), 1500); }} /> : <div class="lock"><Empty icon={st.viewOnly ? 'lock' : 'hourglass'} title={st.viewOnly ? 'View-only access' : 'Waiting for setup'} message={st.viewOnly ? 'This CRM is shared with you as view-only. Ask the owner to share it with you as an editor.' : 'The owner hasn’t finished setting up this CRM yet. Check back soon.'} /></div>)}
+      {pending && <div class="lock"><Empty icon="lock" title="Ask for access" message={`You’re signed in as ${st.me?.email || 'a guest'}, but you haven’t been added to the team yet. Ask the owner to add your email under Team.`} /></div>}
+      <Overlays />
+      <Toasts />
+      <TooltipLayer />
+      {locked && ready && <LockScreen onUnlock={() => setLocked(false)} />}
+      <BootSplash ready={ready} pct={st.loadPct} />
+    </div>
+  </ActiveShell>;
+}
+const ActiveShell = ({ children }) => children;
+// The loading screen lives in index.html so it shows the instant the page opens; the app drives it and hands off to itself.
+function BootSplash({ ready, pct }) {
+  useEffect(() => {
+    const s = document.getElementById('boot-s'), bar = document.getElementById('boot-bar');
+    if (s) s.textContent = pct > 0 && pct < 1 ? 'Syncing your data…' : 'Loading';
+    if (bar) { bar.classList.toggle('det', pct > 0 && pct < 1); bar.style.setProperty('--p', String(Math.max(0.06, pct || 0))); }
+  }, [pct]);
+  useEffect(() => {
+    if (!ready) return;
+    const el = document.getElementById('boot'); if (!el) return;
+    el.classList.add('gone'); document.documentElement.classList.add('booted');
+    const t = setTimeout(() => el.remove(), 700);
+    return () => clearTimeout(t);
+  }, [ready]);
+  return null;
+}
+
+initNav();
+render(<App />, document.getElementById('root'));
+if (typeof __DEV__ !== 'undefined' && __DEV__) import('./debug.js').then((m) => m.install({ openPalette }));
+addEventListener('unhandledrejection', (e) => { console.warn('unhandled', e.reason); });
