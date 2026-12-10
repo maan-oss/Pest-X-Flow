@@ -23,7 +23,7 @@ export const canDownload = () => true;
 
 const INK = [29, 29, 31], MUTED = [110, 110, 115], LINE = [229, 229, 234], ACC = [0, 113, 227], FILL = [245, 245, 247];
 function biz() { return S.settings?.business || {}; }
-// the PestX mark (the interlaced X, white on blue), drawn once to a PNG for documents
+// the PestX Flow mark (two crossing ribbons, white on blue), drawn once to a PNG for documents
 let MARK = null;
 export function markPNG() {
   if (MARK) return MARK;
@@ -31,12 +31,13 @@ export function markPNG() {
     const c = document.createElement('canvas'); c.width = c.height = 192; const g = c.getContext('2d'); g.scale(3, 3);
     const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
     const gr = g.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, '#36AAFF'); gr.addColorStop(1, '#0060D4'); rr(0, 0, 64, 64, 15); g.fillStyle = gr; g.fill();
-    // the X: a heavy stroke over a lighter one, with a clear gap where they cross (glyph box 7.6..24.4 of 32, scaled to 64)
-    g.save(); g.translate(15.2, 15.2); g.scale(33.6 / 24, 33.6 / 24); g.translate(-4, -4);
-    const heavy = () => { g.beginPath(); g.moveTo(4, 4); g.lineTo(11.4, 4); g.lineTo(28, 28); g.lineTo(20.6, 28); g.closePath(); };
-    g.fillStyle = 'rgba(255,255,255,.78)'; g.beginPath(); g.moveTo(23.4, 4); g.lineTo(28, 4); g.lineTo(8.6, 28); g.lineTo(4, 28); g.closePath(); g.fill();
-    g.globalCompositeOperation = 'destination-out'; heavy(); g.lineWidth = 2.6; g.lineJoin = 'round'; g.stroke(); g.fill();
-    g.globalCompositeOperation = 'source-over'; heavy(); g.fillStyle = '#fff'; g.fill(); g.restore();
+    // two ribbons flowing across each other; the lighter one passes under, with a clear gap either side of the crossing
+    const rib = (x, flip) => { x.beginPath(); x.moveTo(14.5, flip ? 45.5 : 18.5); x.bezierCurveTo(30, flip ? 45.5 : 18.5, 34, flip ? 18.5 : 45.5, 49.5, flip ? 18.5 : 45.5); };
+    const o = document.createElement('canvas'); o.width = o.height = 192; const u = o.getContext('2d'); u.scale(3, 3); u.lineCap = 'round';
+    u.strokeStyle = 'rgba(255,255,255,.6)'; u.lineWidth = 8.6; rib(u, true); u.stroke();
+    u.globalCompositeOperation = 'destination-out'; u.lineCap = 'butt'; u.strokeStyle = '#000'; u.lineWidth = 15; rib(u, false); u.stroke();
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(o, 0, 0); g.restore();
+    g.lineCap = 'round'; g.strokeStyle = '#fff'; g.lineWidth = 8.6; rib(g, false); g.stroke();
     MARK = c.toDataURL('image/png');
   } catch { MARK = null; }
   return MARK;

@@ -1840,8 +1840,12 @@ html.lg-refract[data-theme=dark] .palette.lg-r{background-color:rgba(38,38,42,.9
 /* PestX Flow wordmark: Pest, the brand's interlaced X at cap height on the baseline, then Flow */
 .wordmark{display:inline-block;white-space:nowrap;font-weight:700;letter-spacing:-.025em}
 .wordmark .wm-x{display:inline-block;vertical-align:baseline;width:.727em;height:.727em;margin-left:.07em;overflow:visible}
-.wordmark .wm-f{margin-left:.24em;font-weight:500;color:var(--label2)}
-.wordmark.lg .wm-f{font-weight:600}
+.wordmark .wm-f{position:relative;display:inline-block;margin-left:.2em;line-height:1}
+.wordmark .wm-t{display:inline-block;font-weight:500;font-style:italic;letter-spacing:-.02em;padding-right:.14em;margin-right:-.14em;background:linear-gradient(100deg,#2FB0FF,#005AD1);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent}
+.wordmark .wm-w{position:absolute;left:-3%;top:100%;width:108%;height:auto;margin-top:.02em;overflow:visible}
+[data-theme=dark] .wordmark .wm-t{background-image:linear-gradient(100deg,#6CC6FF,#2A8BFF)}
+h1 .wordmark{padding-bottom:.14em}
+.splash-t{padding-bottom:6px}
 [data-theme=dark] .wordmark{--pxl:#5AB8FF}
 .splash-mark{box-shadow:0 14px 34px rgba(0,96,212,.26),0 2px 6px rgba(0,96,212,.16)!important}
 .splash-t .wordmark{font-size:26px}
