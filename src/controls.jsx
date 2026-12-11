@@ -393,11 +393,11 @@ export function TooltipLayer() {
 const STATE_AB = { 'new south wales': 'NSW', victoria: 'VIC', queensland: 'QLD', 'south australia': 'SA', 'western australia': 'WA', tasmania: 'TAS', 'northern territory': 'NT', 'australian capital territory': 'ACT' };
 const addrCache = new Map();
 const ABBR = { rd: 'road', st: 'street', ave: 'avenue', av: 'avenue', cres: 'crescent', cr: 'crescent', ct: 'court', dr: 'drive', pl: 'place', tce: 'terrace', hwy: 'highway', pde: 'parade', bvd: 'boulevard', blvd: 'boulevard', cl: 'close', cct: 'circuit', ln: 'lane', esp: 'esplanade', gr: 'grove', sq: 'square' };
-async function lookupAddr(q0) {
+async function lookupAddr(q0, signal) {
   // "St" before a place name is Saint (St Lucia), so it is only spelled out at the end of the street part
   const q = q0.replace(/\b([a-z]+)\.?(?=\s|,|$)/gi, (m, w, i, all) => { const k = w.toLowerCase(); if (!ABBR[k]) return m; if (k === 'st' && !/^\.?\s*(,|$)/.test(all.slice(i + m.length))) return m; return ABBR[k]; });
   const key = q.toLowerCase().trim(); if (addrCache.has(key)) return addrCache.get(key);
-  const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&lang=en&lat=-27.47&lon=153.02&bbox=112.9,-43.7,153.7,-10.6`);
+  const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&lang=en&lat=-27.47&lon=153.02&bbox=112.9,-43.7,153.7,-10.6`, { signal });
   if (!r.ok) throw new Error('lookup');
   const j = await r.json(), seen = new Set(), out = [];
   for (const f of j.features || []) {
@@ -431,8 +431,11 @@ function AddrSuggest({ input, q, onPick }) {
   useEffect(() => {
     const t = (q || '').trim(); setAct(-1);
     if (!focus || t.length < 4 || !/[a-z]{3}/i.test(t)) { setOpen(false); return; }
-    let on = true; const h = setTimeout(() => lookupAddr(t).then((r) => { if (on) { setItems(r); setOpen(r.length > 0); } }).catch(() => on && setOpen(false)), 220);
-    return () => { on = false; clearTimeout(h); };
+    // a slow connection never leaves an old answer on screen: each keystroke cancels the last lookup, and one that
+    // takes longer than a few seconds is dropped (typing the address by hand always works)
+    let on = true; const ac = new AbortController(), cut = setTimeout(() => ac.abort(), 6000);
+    const h = setTimeout(() => lookupAddr(t, ac.signal).then((r) => { if (on) { setItems(r); setOpen(r.length > 0); } }).catch(() => on && setOpen(false)), navigator.connection?.saveData ? 600 : 260);
+    return () => { on = false; clearTimeout(h); clearTimeout(cut); ac.abort(); };
   }, [q, focus]);
   live.current = { items, open, act };
   const typedNum = ((q || '').match(/^\s*(\d+[a-z]?(?:\/\d+[a-z]?)?)\s/i) || [])[1] || '';

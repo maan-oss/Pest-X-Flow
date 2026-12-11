@@ -3,7 +3,7 @@ import { useState, useMemo, useEffect, useRef, useLayoutEffect } from 'preact/ho
 import { S, useStore, list, get, save, remove, restore, can, nextNumber, logEvent } from '../store.js';
 import { open, push, registerOpener, pop } from '../nav.js';
 import { Icon , APP_ICON } from '../icons.jsx';
-import { Page, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, NumInput, Search, Segmented, Row, Avatar, Pill, Empty, Ico, Section, KV, MenuButton, present, toast, toastError, confirmBox, useForm, Check, openMenu, Toggle, Drop, uploadFiles, FileThumb, useLayout } from '../ui.jsx';
+import { useIdleLimit, Page, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, NumInput, Search, Segmented, Row, Avatar, Pill, Empty, Ico, Section, KV, MenuButton, present, toast, toastError, confirmBox, useForm, Check, openMenu, Toggle, Drop, uploadFiles, FileThumb, useLayout } from '../ui.jsx';
 import { ELink, QuotePill, InvPill, PickField, BulkBar, DateChip, member, Attachments, DataTable } from './common.jsx';
 import { AreaChart, Donut, BarChart, Ticker, Spark } from '../charts.jsx';
 import { money, compact, fmt, fmtDay, match, dayDiff, by, isoDay, addDays, sum, round2, totals, uid, monthKey, addMonths, groupBy, debounce, startOfMonth } from '../util.js';
@@ -289,6 +289,7 @@ const ECOLS = [{ label: 'Date', get: (e) => fmt(e.date) }, { label: 'Supplier', 
 export function MoneyRoot() {
   const st = useStore();
   const [range, setRange] = useState(12), [seg, setSeg] = useState('all'), [q, setQ] = useState('');
+  const lim = useIdleLimit(40, 200);
   const months = Array.from({ length: range }, (_, i) => addMonths(startOfMonth(new Date()), i - range + 1));
   const from = months[0].toISOString();
   const pays = list('invoices').filter((i) => i.status !== 'Void').flatMap((i) => (i.payments || []).map((p) => ({ ...p, inv: i })));
@@ -311,7 +312,7 @@ export function MoneyRoot() {
       <div class="card pad"><div class="head mb16">Spending by category</div>{cats.length ? <Donut data={cats.slice(0, 6)} size={150} sw={20} label="Spent" /> : <div class="muted sub">No expenses in this period.</div>}</div>
     </div>
     <Section title="Expenses & purchases"><div class="toolbar"><Search value={q} onChange={setQ} placeholder="Search suppliers, categories, POs" /><Segmented options={[{ value: 'all', label: 'All' }, { value: 'expense', label: 'Expenses' }, { value: 'purchase', label: 'Purchases' }, { value: 'unpaid', label: 'Unpaid bills' }]} value={seg} onChange={setSeg} /></div>
-      {rows.length ? <div class="list" key={seg + range}>{rows.slice(0, 200).map((e) => <Row icon={e.kind === 'purchase' ? 'cart' : 'receipt'} ic={e.status === 'Unpaid' ? 'var(--orange)' : 'var(--teal)'} soft title={e.supplier} sub={`${fmtDay(e.date)} · ${e.category}${e.reference ? ' · ' + e.reference : ''}${e.jobId ? ' · ' + (get('jobs', e.jobId)?.number || '') : ''}${e.receipt ? ' · receipt' : ''}`} detail={<><span class="tnum" style="color:var(--label);font-weight:500">{money(e.amount)}</span>{e.status === 'Unpaid' && <Pill c="var(--orange)">Unpaid</Pill>}</>} onClick={() => editExpense(e.id)} swipe={can('money', 3) ? [{ label: 'Delete', icon: 'trash', c: 'var(--red)', onClick: () => { remove('expenses', e.id); toast('Deleted', { icon: 'trash', color: 'var(--red)', undo: () => restore('expenses', e.id) }); } }] : null} />)}</div> : <Empty icon="cart" title="No expenses" message="Snap receipts as you go and they’ll roll into your reports." action={can('money', 2) && <Btn kind="filled" icon="camera" onClick={() => editExpense()}>Add expense</Btn>} />}
+      {rows.length ? <div class="list" key={seg + range}>{rows.slice(0, lim).map((e) => <Row icon={e.kind === 'purchase' ? 'cart' : 'receipt'} ic={e.status === 'Unpaid' ? 'var(--orange)' : 'var(--teal)'} soft title={e.supplier} sub={`${fmtDay(e.date)} · ${e.category}${e.reference ? ' · ' + e.reference : ''}${e.jobId ? ' · ' + (get('jobs', e.jobId)?.number || '') : ''}${e.receipt ? ' · receipt' : ''}`} detail={<><span class="tnum" style="color:var(--label);font-weight:500">{money(e.amount)}</span>{e.status === 'Unpaid' && <Pill c="var(--orange)">Unpaid</Pill>}</>} onClick={() => editExpense(e.id)} swipe={can('money', 3) ? [{ label: 'Delete', icon: 'trash', c: 'var(--red)', onClick: () => { remove('expenses', e.id); toast('Deleted', { icon: 'trash', color: 'var(--red)', undo: () => restore('expenses', e.id) }); } }] : null} />)}</div> : <Empty icon="cart" title="No expenses" message="Snap receipts as you go and they’ll roll into your reports." action={can('money', 2) && <Btn kind="filled" icon="camera" onClick={() => editExpense()}>Add expense</Btn>} />}
     </Section>
   </Page>;
 }

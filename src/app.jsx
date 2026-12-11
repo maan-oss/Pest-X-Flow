@@ -1,11 +1,11 @@
 import { h, Fragment, Component, render } from 'preact';
 import { useState, useEffect, useRef, useMemo, useLayoutEffect } from 'preact/hooks';
 import { S, boot, useStore, list, get, can, save, saveSettings, savePrefs, events, onError, resolveMember, labelOf } from './store.js';
-import { NAV, initNav, go, push, pop, onNav, stack, clearAnim, SPLIT, open, setLayoutRef } from './nav.js';
+import { NAV, initNav, go, push, pop, onNav, stack, clearAnim, SPLIT, open, setLayoutRef, deselect, layoutNow } from './nav.js';
 import { Icon, APP_ICON , WORDMARK } from './icons.jsx';
-import { WelcomeArt, ImportArt } from './art.jsx';
+import { WelcomeArt, ImportArt, MapArt } from './art.jsx';
 import { useLayout, Overlays, Toasts, toast, present, Sheet, Btn, Field, Input, Select, Avatar, openMenu, Search, Ico, Pill, Empty, confirmBox, TooltipLayer, leaving } from './ui.jsx';
-import { AddressField, Floating, ColorPop } from './controls.jsx';
+import { AddressField, Floating, ColorPop, pushLayer } from './controls.jsx';
 import { brandMark, BRAND_DEFAULT } from './files.js';
 import { initLiquid, TabPhysics, Spring } from './liquid.js';
 import { match, hashPin, uid, fmtDay, money, sleep } from './util.js';
@@ -240,6 +240,8 @@ function Palette({ close, q: q0, from }) {
   const gone = useRef(false);
   const done = (fn) => { if (gone.current) return; gone.current = true; paletteOff = null; setClosing(true); leaving(close); setTimeout(() => { close(); fn?.(); }, 140); };
   useEffect(() => { paletteOff = () => done(); return () => { paletteOff = null; }; }, []);
+  // Escape closes search wherever focus is (on a phone it may still be in the stand-in field for a moment)
+  useEffect(() => pushLayer({ esc: () => done() }), []);
   const res = useMemo(() => {
     const out = [];
     const add = (group, arr) => arr.length && out.push({ group, arr });
@@ -283,22 +285,44 @@ function Palette({ close, q: q0, from }) {
 // ---------- Onboarding ----------
 // Five short steps. On a computer the artwork panel beside them shows what you are setting up, live: the business card
 // fills in as you type, the invoice header takes your logo and colour, and import shows a sheet turning into customers.
+// documents default to the app's own accent, so the setup art, the app and the invoices all start in one colour
+const accentHex = () => {
+  try {
+    const i = document.createElement('i'); i.style.cssText = 'position:absolute;visibility:hidden;color:var(--accent)'; document.body.appendChild(i);
+    const [r, g, b] = getComputedStyle(i).color.match(/[\d.]+/g).map(Number); i.remove();
+    const near = BRANDS0.find((c) => { const n = parseInt(c.slice(1), 16); return Math.abs((n >> 16) - r) + Math.abs(((n >> 8) & 255) - g) + Math.abs((n & 255) - b) < 40; });
+    return near || '#' + [r, g, b].map((x) => Math.round(x).toString(16).padStart(2, '0')).join('').toUpperCase();
+  } catch { return null; }
+};
 const BRANDS0 = ['#0A84FF', '#5E5CE6', '#30B0C7', '#34C759', '#FF9500', '#FF3B30', '#AF52DE', '#1D1D1F'];
-function SetupArt({ step, v }) {
+// The cards that float over the map for each step. The map itself stays put between steps, only these change.
+function StepCards({ g, v }) {
   const b = { name: v.name || 'Your business', brand: v.brand, logo: v.logo };
-  if (step === 0) return <WelcomeArt />;
-  if (step === 1 || step === 2) return <div class="sa-stage" key="card"><i class="aglow" />
-    <div class="sa-bcard"><div class="sa-bc-top"><img src={brandMark(b)} alt="" /><div class="grow"><b>{v.name || 'Your business'}</b><span>{v.abn ? `ABN ${v.abn}` : 'Pest control'}</span></div></div>
-      <div class="sa-bc-who"><span class="sa-av">{(v.owner || 'You').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span><div><b>{v.owner || 'Your name'}</b><span>Owner</span></div></div>
-      <div class="sa-bc-lines"><span><Icon name="phone" size={13} sw={2.2} />{v.phone || '04xx xxx xxx'}</span><span><Icon name="mail" size={13} sw={2.2} />{v.email || 'you@business.com.au'}</span>{v.address && <span><Icon name="pin" size={13} sw={2.2} />{v.address}</span>}</div></div>
-    <i class="aspark s1" /><i class="aspark s2" /><i class="aspark s3" /></div>;
-  if (step === 3) return <div class="sa-stage" key="doc"><i class="aglow" /><div class="bp-paper sa-doc"><div class="bp-head"><img class="bp-logo" src={brandMark(b)} alt="" /><div class="bp-biz"><b>{b.name}</b><span>{[v.phone, v.email].filter(Boolean).join(' · ') || 'Phone · email'}</span></div><div class="bp-title"><b>Tax Invoice</b><span>INV-1001</span></div></div>
+  if (g === 0) return <WelcomeArt />;
+  if (g === 1) return <div class="sa-stage"><div class="sa-bcard"><div class="sa-bc-top"><img src={brandMark(b)} alt="" /><div class="grow"><b>{v.name || 'Your business'}</b><span>{v.abn ? `ABN ${v.abn}` : 'Pest control'}</span></div></div>
+    <div class="sa-bc-who"><Avatar name={v.owner.trim() || 'You'} size={38} c={v.brand} /><div class="grow"><b>{v.owner.trim() || 'Your name'}</b><span>Owner</span></div></div>
+    <div class="sa-bc-lines"><span><Icon name="phone" size={14} sw={2.2} /><em>{v.phone || '04xx xxx xxx'}</em></span><span><Icon name="mail" size={14} sw={2.2} /><em>{v.email || 'you@business.com.au'}</em></span>{v.address && <span><Icon name="pin" size={14} sw={2.2} /><em>{v.address}</em></span>}</div></div></div>;
+  if (g === 3) return <div class="sa-stage"><div class="bp-paper sa-doc"><div class="bp-head"><img class="bp-logo" src={brandMark(b)} alt="" /><div class="bp-biz"><b>{b.name}</b><span>{[v.phone, v.email].filter(Boolean).join(' · ') || 'Phone · email'}</span></div><div class="bp-title"><b>Tax Invoice</b><span>INV-1001</span></div></div>
     <div class="bp-band" style={`--b:${v.brand || BRAND_DEFAULT}`}><span>Amount due</span><b>$279.00</b></div><div class="sa-rows">{[['Termite inspection', '$279.00'], ['Timber pest report', 'Included']].map(([a, c]) => <div><span>{a}</span><span>{c}</span></div>)}</div><i class="bp-l" /><i class="bp-l s" /></div></div>;
-  return <ImportArt key="imp" />;
+  return <ImportArt />;
+}
+const artGroup = (step) => (step === 2 ? 1 : step);
+// cross-fades the cards when the step changes, so a fast Back/Continue never leaves two sets on top of each other
+function SetupArt({ step, v }) {
+  const g = artGroup(step), [shown, setShown] = useState([{ g, out: false }]);
+  useEffect(() => {
+    setShown((o) => (o[o.length - 1].g === g ? o : [...o.filter((x) => !x.out).map((x) => ({ ...x, out: true })).slice(-1), { g, out: false }]));
+    const t = setTimeout(() => setShown((o) => o.filter((x) => !x.out)), 320);
+    return () => clearTimeout(t);
+  }, [g]);
+  const b = { name: v.name || 'Your business', brand: v.brand, logo: v.logo };
+  return <MapArt brand={v.brand} logo={step >= 1 ? brandMark(b) : null} crowd={step === 4 ? 14 : 0}>
+    {shown.map((x) => <div key={x.g} class={`ma-set ${x.out ? 'out' : ''}`}><StepCards g={x.g} v={v} /></div>)}
+  </MapArt>;
 }
 function Welcome({ onDone }) {
   const [step, setStep0] = useState(0), [dir, setDir] = useState('f');
-  const [v, setV] = useState({ name: 'PestX', owner: S.me?.name || '', email: S.me?.email || '', phone: '', abn: '', licence: '', address: '', brand: BRAND_DEFAULT, logo: null, start: 'fresh' });
+  const [v, setV] = useState(() => ({ name: 'PestX', owner: S.me?.name || '', email: S.me?.email || '', phone: '', abn: '', licence: '', address: '', brand: accentHex() || BRAND_DEFAULT, logo: null, start: 'fresh' }));
   const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [done, setDone] = useState(false), [out, setOut] = useState(false);
   const logoIn = useRef(), pick = useRef(), [cpk, setCpk] = useState(false);
   const set = (k) => (x) => { setV((o) => ({ ...o, [k]: x })); setErr(''); };
@@ -329,7 +353,7 @@ function Welcome({ onDone }) {
   const key = (e) => { if (e.key === 'Enter' && !e.shiftKey && e.target.tagName === 'INPUT' && !e.target.closest('.addr-f')) { e.preventDefault(); next(); } };
   const custom = !BRANDS0.includes((v.brand || '').toUpperCase());
   return <div class={`lock welcome st-${step} ${out ? 'out' : ''}`} onKeyDown={key}>
-    <div class="wel-art"><div class="wel-brand">{APP_ICON(34)}{WORDMARK()}</div><div class="wel-stage" key={step >= 1 && step <= 2 ? 1 : step}><SetupArt step={step} v={v} /></div></div>
+    <div class="wel-art"><div class="wel-brand">{APP_ICON(34)}{WORDMARK()}</div><div class="wel-frame"><SetupArt step={step} v={v} /></div></div>
     <div class="wel-main"><div class="wel-col">
       {step > 0 && !done && <div class="wel-top"><button class="back wel-back" onClick={() => setStep(step - 1)}><Icon name="chevL" size={22} sw={2.2} />Back</button>
         <div class="wel-prog" aria-label={`Step ${step} of ${LAST}`}>{[1, 2, 3, 4].map((n) => <i class={n < step ? 'done' : n === step ? 'on' : ''} />)}</div></div>}
@@ -355,7 +379,7 @@ function Welcome({ onDone }) {
         </div>}
         {step === 3 && <div class="col gap16">
           <div><h1 class="t1">Make it yours</h1><p class="muted mt8">Your logo and colour on everything you send.</p></div>
-          <div class="wel-phone-prev"><SetupArt step={3} v={v} /></div>
+          <div class="wel-phone-prev"><StepCards g={3} v={v} /></div>
           <div class="card wel-logo" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); takeLogo(e.dataTransfer.files[0]); }}>
             <img src={brandMark({ name: v.name, brand: v.brand, logo: v.logo })} alt="" />
             <div class="grow"><div class="head">Logo</div><div class="muted sub">{v.logo ? 'Looking good' : 'PNG or JPG — or skip, we’ll make one'}</div></div>
@@ -494,6 +518,8 @@ function App() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!e.repeat) togglePalette(); return; }
       if ((e.metaKey || e.ctrlKey) && e.key === '\\') { e.preventDefault(); setSbHidden((x) => !x); return; }
       if (typing || e.metaKey || e.ctrlKey || e.altKey || document.querySelector('.overlay,.menu-layer')) return;
+      // Escape steps back out of an open record: closes the one beside a list, or goes back from a full page
+      if (e.key === 'Escape' && stack().length) { e.preventDefault(); const sp = SPLIT[NAV.tab] && stack()[0]?.v === SPLIT[NAV.tab] && layoutNow() === 'desktop'; sp && stack().length === 1 ? deselect() : pop(); return; }
       if (e.key === '/') { e.preventDefault(); openPalette(); }
       if (e.key === 'n' && can('customers', 2)) { e.preventDefault(); openMenu({ clientX: innerWidth / 2 - 110, clientY: 120 }, newMenu()); }
       if (e.key === 'g') { g = Date.now(); return; }
@@ -548,5 +574,7 @@ function BootSplash({ ready, pct }) {
 
 initNav();
 render(<App />, document.getElementById('root'));
+// keep the app on the device for weak or no connection (only where it is served from its own site)
+if ('serviceWorker' in navigator && location.protocol === 'https:' && /(^|\.)vercel\.app$|^pestx/i.test(location.hostname) && !__DEV__) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 if (typeof __DEV__ !== 'undefined' && __DEV__) import('./debug.js').then((m) => m.install({ openPalette }));
 addEventListener('unhandledrejection', (e) => { console.warn('unhandled', e.reason); });

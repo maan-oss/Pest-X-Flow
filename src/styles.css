@@ -2425,7 +2425,6 @@ button.link::after{inset:-12px -6px;border-radius:10px}
   .wel-art{max-width:none;height:100%;justify-content:center;background:radial-gradient(120% 80% at 30% 20%,color-mix(in srgb,var(--accent) 14%,var(--bg2)),var(--bg2));border-right:.5px solid var(--sep);padding:40px}
   [data-theme=dark] .wel-art{background:radial-gradient(120% 80% at 30% 20%,color-mix(in srgb,var(--accent) 22%,#111),#0c0c0e)}
   .wel-brand{position:absolute;top:32px;left:36px}
-  .wel-art .wart{transform:scale(1.15)}
   .wel-main{align-items:center;padding:40px}
   .wel-col{margin-top:0;max-width:440px}
   .wel-h{font-size:44px}
@@ -2572,7 +2571,7 @@ html:not([data-theme=dark]){--mat-chrome:rgba(249,246,242,.8);--pop:rgba(254,252
 .sa-bc-top{display:flex;align-items:center;gap:12px}
 .sa-bc-top img{width:46px;height:46px;object-fit:contain;border-radius:12px;transition:opacity .3s}
 .sa-bc-top b,.sa-bc-who b{display:block;font-size:17px;font-weight:650;--lh:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sa-bc-top span,.sa-bc-who span{display:block;font-size:13px;color:var(--label2)}
+
 .sa-bc-who{display:flex;align-items:center;gap:10px;padding-top:14px;border-top:.5px solid var(--sep)}
 .sa-bc-who b{font-size:15px}
 .sa-av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:650;flex:none;color:color-mix(in oklab,var(--accent) 80%,var(--label));background:color-mix(in srgb,var(--accent) 18%,var(--bg2))}
@@ -2596,7 +2595,7 @@ html:not([data-theme=dark]){--mat-chrome:rgba(249,246,242,.8);--pop:rgba(254,252
 .sa-p b{display:block;font-size:13px}.sa-p span:not(.sa-av){display:block;font-size:11px;color:var(--label2)}
 .sa-p .sa-av{width:30px;height:30px;font-size:11px}
 @keyframes pIn{from{opacity:0;transform:translateX(-16px) scale(.94)}}
-@media (min-width:900px){.wel-art .sa-stage{transform:scale(1.12)}}
+
 
 /* ---------- import ---------- */
 .imp-steps{display:flex;gap:8px;margin-bottom:22px}
@@ -2674,3 +2673,73 @@ html:not([data-theme=dark]){--mat-chrome:rgba(249,246,242,.8);--pop:rgba(254,252
 @keyframes welOut{to{opacity:0;transform:scale(1.03);filter:blur(4px)}}
 /* the sidebar list fades into its footer instead of being cut off by it on short windows */
 .sb-scroll{-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 26px),transparent);padding-bottom:22px}
+
+/* ---------- onboarding map artwork ---------- */
+.wel-frame{position:relative;width:100%;height:340px;border-radius:26px;overflow:hidden;isolation:isolate;box-shadow:0 1px 2px rgba(70,45,20,.06),0 18px 50px rgba(70,45,20,.1)}
+[data-theme=dark] .wel-frame{box-shadow:0 0 0 .5px rgba(255,255,255,.07),0 20px 60px rgba(0,0,0,.5)}
+.mapart{position:absolute;inset:0;overflow:hidden;background:radial-gradient(55% 45% at 50% 50%,color-mix(in srgb,var(--brand) 9%,transparent),transparent 70%),linear-gradient(165deg,#FCF8F2,#F2EBE1);transition:background .5s var(--ease)}
+[data-theme=dark] .mapart{background:radial-gradient(55% 45% at 50% 50%,color-mix(in srgb,var(--brand) 16%,transparent),transparent 70%),linear-gradient(165deg,#15161a,#0d0e10)}
+.mapart canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .8s var(--ease)}
+.mapart.ready canvas{opacity:1}
+.ma-svg{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.ma-svg *{transform-box:fill-box}
+.ma-route-u{fill:none;stroke:var(--brand);stroke-opacity:.13;stroke-width:7;stroke-linejoin:round;transition:stroke .5s}
+.ma-route{fill:none;stroke:var(--brand);stroke-opacity:.6;stroke-width:2;stroke-linejoin:round;stroke-dasharray:1000;stroke-dashoffset:1000;animation:maDraw 2.4s cubic-bezier(.45,0,.2,1) .4s forwards;transition:stroke .5s}
+@keyframes maDraw{to{stroke-dashoffset:0}}
+.ma-pin .sh{fill:rgba(60,40,20,.18)}
+[data-theme=dark] .ma-pin .sh{fill:rgba(0,0,0,.5)}
+.ma-pin .in{transform-origin:50% 100%;animation:pinDrop .65s cubic-bezier(.2,1.4,.4,1) calc(.7s + var(--i)*.1s) backwards}
+.ma-pin path{fill:var(--brand);stroke:rgba(255,255,255,.9);stroke-width:1.5;transition:fill .5s}
+.ma-pin circle{fill:#fff}
+@keyframes pinDrop{from{transform:translateY(-16px) scale(.5);opacity:0}}
+.ma-dot circle{fill:var(--brand);transition:fill .5s}
+.ma-dot circle:not(.halo){stroke:#fff;stroke-width:1.5}
+.ma-dot .halo{opacity:.18}
+.ma-dot>circle{transform-origin:center;animation:dotPop .5s cubic-bezier(.2,1.5,.4,1) calc(.25s + var(--i)*.06s) backwards}
+@keyframes dotPop{from{transform:scale(0);opacity:0}}
+.ma-van{opacity:0;animation:fadeIn .6s 2.6s forwards}
+.ma-van .halo{fill:var(--brand);opacity:.2}
+.ma-van .body{fill:var(--brand);stroke:#fff;stroke-width:2.5;transition:fill .5s}
+.ma-van .dot{fill:#fff}
+.ma-base .in{animation:pinDrop .7s cubic-bezier(.2,1.4,.4,1) .5s backwards;transform-origin:50% 50%}
+.ma-base .plate{fill:#fff;stroke:color-mix(in srgb,var(--brand) 30%,transparent);stroke-width:1}
+[data-theme=dark] .ma-base .plate{fill:#2c2c2e;stroke:rgba(255,255,255,.12)}
+.ma-base .core{fill:var(--brand)}
+.ma-base .pulse{fill:var(--brand);opacity:0;transform-origin:center;animation:maPulse 2.8s ease-out 1.2s infinite}
+@keyframes maPulse{0%{opacity:.22;transform:scale(.6)}100%{opacity:0;transform:scale(1.5)}}
+.ma-base{filter:drop-shadow(0 4px 10px rgba(60,40,20,.16))}
+.ma-cards{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.ma-set{grid-area:1/1;display:flex;justify-content:center;width:100%;transform:scale(var(--k));animation:maIn .5s var(--ease-out) both}
+.ma-set.out{animation:maOut .3s var(--ease) forwards}
+@keyframes maIn{from{opacity:0;transform:scale(var(--k)) translateY(14px);filter:blur(3px)}}
+@keyframes maOut{to{opacity:0;transform:scale(var(--k)) translateY(-10px);filter:blur(3px)}}
+.ma-set .aglow,.ma-set .aspark{display:none}
+.ma-new{position:absolute;right:14px;bottom:14px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:rgba(255,253,250,.86);color:var(--label2);box-shadow:0 1px 2px rgba(60,40,20,.08),0 6px 16px rgba(60,40,20,.1);transition:transform .3s var(--ease-out),color .2s,background-color .2s;z-index:2}
+[data-theme=dark] .ma-new{background:rgba(44,44,46,.9);box-shadow:0 6px 16px rgba(0,0,0,.4)}
+@media (hover:hover) and (pointer:fine){.ma-new:hover{color:var(--label);transform:scale(1.06)}.ma-new:hover svg{transform:rotate(90deg)}}
+.ma-new svg{transition:transform .45s var(--ease-out)}
+.ma-new:active{transform:scale(.94)}
+@media (prefers-reduced-motion:reduce){.ma-van,.ma-base .pulse{display:none}.ma-route{animation:none;stroke-dashoffset:0}}
+/* business card avatar row */
+.sa-bc-top>div>span,.sa-bc-who>div>span{display:block;font-size:13px;color:var(--label2);--lh:1.3}
+.sa-bc-who{align-items:center}
+.sa-bc-who .avatar{flex:none}
+.sa-bc-lines em{font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+/* layout: phone shows the framed map under the wordmark; computers give it the whole left half */
+.welcome .wel-art{gap:18px}
+@media (min-width:900px){
+  .welcome .wel-art{padding:14px;background:none!important;border-right:0;justify-content:stretch}
+  .welcome .wel-frame{height:100%;border-radius:24px}
+  .welcome .wel-brand{top:38px;left:42px;z-index:3}
+}
+.welcome .wel-art,html:not([data-theme=dark]) .welcome .wel-art,[data-theme=dark] .welcome .wel-art{background:none}
+/* dark swatches (graphite, black) keep an edge on dark surfaces */
+[data-theme=dark] .swatch{box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+[data-theme=dark] .swatch.on::after{border-color:color-mix(in srgb,var(--c) 55%,#fff)}
+/* chips that scroll sideways fade out at the edge of their column (a sticky veil, not a mask, so the glass lens still works) */
+.seg-scroll::after{content:"";position:absolute;top:0;bottom:0;left:calc(100% - 40px);width:40px;background:linear-gradient(90deg,transparent,var(--bg) 85%);pointer-events:none;z-index:4;opacity:0;transition:opacity .25s var(--ease)}
+.seg-scroll.ovf-r::after{opacity:1}
+.seg-scroll{position:relative}
+/* list rows with an address: the meta line and the address each wrap on their own, the address to two lines at most */
+.lr .lt2.addr{display:block;-webkit-line-clamp:unset;overflow:visible}
+.row-addr>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-width:0}

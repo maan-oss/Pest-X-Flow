@@ -455,6 +455,13 @@ export function Segmented({ options, value, onChange, block, class: cls = '', si
     return () => { ro.disconnect(); c.destroy(); ctl.current = null; };
   }, [menu]);
   useLayoutEffect(() => { ctl.current?.place(true); }, [idx, sig, opts.length]);
+  // in a sideways-scrolling row, a soft fade marks that more options sit past the edge (until it is scrolled)
+  useEffect(() => {
+    const sc = ref.current?.parentElement; if (!sc || !sc.classList.contains('seg-scroll')) return;
+    const upd = () => sc.classList.toggle('ovf-r', sc.scrollWidth > sc.clientWidth + 2 && sc.scrollLeft < 4);
+    const ro = new ResizeObserver(upd); ro.observe(sc); ro.observe(ref.current); sc.addEventListener('scroll', upd, { passive: true }); upd();
+    return () => { ro.disconnect(); sc.removeEventListener('scroll', upd); };
+  }, []);
   return <div class={`seg ${block ? 'block' : ''} ${cls}`} ref={ref} role="tablist" style={size === 'lg' ? 'height:36px' : ''}>
     <span class="seg-thumb" aria-hidden="true" />
     {opts.map((o) => <button type="button" role="tab" aria-selected={o.value === value} aria-label={!o.label ? o.title || o.aria || String(o.value) : undefined} title={!o.label ? o.title || undefined : undefined} class={o.value === value ? 'on' : ''} onClick={(e) => { const b = e.currentTarget; if (b.closest('.seg-scroll')) b.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }); onChange(o.value); }}>{o.icon && <Icon name={o.icon} size={15} />}{o.label}{o.count != null && <span class="muted" style="font-weight:500">{o.count}</span>}</button>)}
@@ -467,6 +474,17 @@ export const Stepper = ({ value, onChange, min = 0, max = 99 }) => <div class="s
 // A person: their photo if they have one, otherwise initials on a tint of their colour. A placeholder name ("Owner")
 // shows a person silhouette instead of a lone letter.
 const GENERIC = /^(owner|admin|manager|technician|me|you|user|staff|team member)?$/i;
+// long lists draw what fits on screen first and the rest a moment later, so opening a page never stalls on a slow phone
+export function useIdleLimit(first, all) {
+  const [n, setN] = useState(first);
+  useEffect(() => {
+    if (n >= all) return;
+    const ric = window.requestIdleCallback || ((f) => setTimeout(f, 60)), cic = window.cancelIdleCallback || clearTimeout;
+    const id = ric(() => setN((x) => Math.min(all, x + first)), { timeout: 500 });
+    return () => cic(id);
+  }, [n]);
+  return n;
+}
 export function Avatar({ name, size = 32, c, photo, m }) {
   if (m) { name = name || m.name; c = c || m.color; photo = photo || m.photo; }
   const url = useFileUrl(photo || null);

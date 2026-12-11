@@ -14,8 +14,10 @@ const setCfg = (patch) => saveSettings({ integrations: { ...(S.settings.integrat
 
 async function call(path, key, url) {
   let r;
-  try { r = await fetch(base(url) + path, { headers: { Authorization: 'Bearer ' + (key || webCfg().key) }, cache: 'no-store' }); }
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(), 20000);
+  try { r = await fetch(base(url) + path, { headers: { Authorization: 'Bearer ' + (key || webCfg().key) }, cache: 'no-store', signal: ac.signal }); }
   catch { throw new Error('Could not reach the website. Check the connection and try again.'); }
+  finally { clearTimeout(t); }
   let j = null; try { j = await r.json(); } catch {}
   if (!r.ok || !j?.ok) throw new Error(j?.error || (r.status === 401 ? 'That connection code is not right' : `The website answered ${r.status}`));
   return j;

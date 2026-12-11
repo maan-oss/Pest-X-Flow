@@ -39,7 +39,9 @@ function morphTo(f) {
     // the new layout is captured settled: entrances that its pages would play on mounting are jumped to their end,
     // so the slide is the only motion and nothing replays afterwards
     const t = d.startViewTransition(() => { f(); return new Promise((r) => setTimeout(() => { for (const a of d.getAnimations()) { try { if (a.animationName && a.effect?.target?.closest?.('.tab-live') && a.effect.getTiming().iterations !== Infinity) a.finish(); } catch {} } r(); }, 0)); });
-    t.finished.finally(() => d.documentElement.classList.remove('vt'));
+    // a newer move can cut this one short (fast clicking): that is expected, so the skipped promises are settled quietly
+    t.ready.catch(() => {}); t.updateCallbackDone.catch(() => {});
+    t.finished.catch(() => {}).finally(() => d.documentElement.classList.remove('vt'));
   } catch { d.documentElement.classList.remove('vt'); f(); }
 }
 export function select(v, p = {}) { const s = stack(), was = s.length; morphTo(() => { NAV.stacks[NAV.tab] = [{ v, p, k: Math.random().toString(36).slice(2) }]; NAV.anim = was ? null : 'push'; changed(); }); }
@@ -53,6 +55,7 @@ export const registerOpener = (c, fn) => (openers[c] = fn);
 export const HOME = { customers: ['customers', 'customer'], jobs: ['jobs', 'job'], quotes: ['quotes', 'quote'], invoices: ['invoices', 'invoice'], team: ['team', 'member'], formTemplates: ['forms', 'formBuilder'] };
 export const SPLIT = { customers: 'customer', jobs: 'job', team: 'member' };
 let layoutRef = 'desktop';
+export const layoutNow = () => layoutRef;
 export const setLayoutRef = (l) => (layoutRef = l);
 export function open(c, id, extra) {
   if (openers[c]) return openers[c](id, extra);

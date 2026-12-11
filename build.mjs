@@ -13,4 +13,5 @@ if (prod) css = (await esbuild.transform(css, { loader: 'css', minify: true })).
 const html = fs.readFileSync('src/index.html', 'utf8').replace('/*__CSS__*/', () => css).replace('/*__JS__*/', () => js);
 fs.mkdirSync('dist', { recursive: true });
 fs.writeFileSync('dist/index.html', html);
+fs.copyFileSync('src/sw.js', 'dist/sw.js');
 console.log('built', (html.length / 1024).toFixed(0) + ' KB');
