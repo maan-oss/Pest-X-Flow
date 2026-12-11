@@ -165,7 +165,7 @@ export function Icon({ name, size = 20, sw = 1.7, class: cls, style, title }) {
   return h('svg', {
     width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': sw,
     'stroke-linecap': 'round', 'stroke-linejoin': 'round', class: cls, style, 'aria-hidden': title ? undefined : 'true', role: title ? 'img' : undefined,
-    dangerouslySetInnerHTML: { __html: (title ? `<title>${title}</title>` : '') + markup },
+    dangerouslySetInnerHTML: { __html: (title ? `<title>${String(title).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}</title>` : '') + markup },
   });
 }
 

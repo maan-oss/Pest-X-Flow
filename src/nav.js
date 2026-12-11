@@ -57,7 +57,11 @@ export const SPLIT = { customers: 'customer', jobs: 'job', team: 'member' };
 let layoutRef = 'desktop';
 export const layoutNow = () => layoutRef;
 export const setLayoutRef = (l) => (layoutRef = l);
+// the last few records opened, newest first: search offers them before anything is typed
+export const recents = () => { try { return JSON.parse(localStorage.getItem('pf.recent') || '[]'); } catch { return []; } };
+function remember(c, id) { try { if (!c || !id) return; localStorage.setItem('pf.recent', JSON.stringify([{ c, id }, ...recents().filter((x) => !(x.c === c && x.id === id))].slice(0, 8))); } catch {} }
 export function open(c, id, extra) {
+  remember(c, id);
   if (openers[c]) return openers[c](id, extra);
   const h = HOME[c];
   if (!h) return;

@@ -14,6 +14,16 @@ const H0 = 6, H1 = 20;
 let ROW = 56;
 const rowFor = (wide) => (wide ? Math.max(56, Math.min(112, Math.floor((innerHeight - 176) / (H1 - H0) / 4) * 4)) : 56);
 const colorOf = (j, by) => (by === 'tech' ? member(j.assignees?.[0])?.color || 'var(--gray)' : jobType(j.type).color);
+// + on the schedule books into the first free hour of the day being looked at (for the person filtered to, if any),
+// from 8am, so the new job lands in a gap instead of on top of one
+function firstFree(day, who) {
+  const d0 = new Date(day); d0.setHours(0, 0, 0, 0); const d1 = new Date(d0.getTime() + 864e5);
+  const busy = list('jobs').filter((j) => j.start && !/cancel/i.test(j.status || '') && (!who || (j.assignees || []).includes(who)) && new Date(j.start) >= d0 && new Date(j.start) < d1)
+    .map((j) => [new Date(j.start).getTime(), j.end ? new Date(j.end).getTime() : new Date(j.start).getTime() + 2 * 3600e3]).sort((a, b) => a[0] - b[0]);
+  let t = new Date(d0).setHours(8, 0, 0, 0); const close = new Date(d0).setHours(17, 0, 0, 0), half = 30 * 60e3;
+  for (const [a, b] of busy) if (t < b && t + 3600e3 > a) t = Math.ceil(b / half) * half;
+  return new Date(t <= close ? t : new Date(d0).setHours(8, 0, 0, 0));
+}
 export function ScheduleRoot({ layout }) {
   const st = useStore();
   const L = useLayout();
@@ -28,7 +38,7 @@ export function ScheduleRoot({ layout }) {
   const title = view === 'month' || (view === 'day' && L === 'phone') ? fmt(day, 'my') : view === 'week' ? `${fmt(startOfWeek(day), 'd')} – ${fmt(addDays(startOfWeek(day), 6), 'dy')}` : fmt(day, 'W');
   const actions = <>
     <MenuButton icon="filter" label="Filter" items={() => [{ header: 'Show' }, { label: 'Everyone', checked: !tech, onClick: () => setTech('') }, ...list('team').filter((m) => m.active !== false).map((m) => ({ label: m.name, checked: tech === m.id, onClick: () => setTech(m.id) })), { sep: true }, { header: 'Colour by' }, { label: 'Job type', checked: colorBy === 'type', onClick: () => setColorBy('type') }, { label: 'Team member', checked: colorBy === 'tech', onClick: () => setColorBy('tech') }]} />
-    {can('jobs', 2) && <IconBtn icon="plus" label="New job" onClick={() => { const d = new Date(day); d.setHours(8, 0, 0, 0); editJob(null, { start: d.toISOString() }); }} />}
+    {can('jobs', 2) && <IconBtn icon="plus" label="New job" onClick={() => editJob(null, { start: firstFree(day, tech).toISOString() })} />}
   </>;
   const viewSeg = <Segmented options={[...(L !== 'phone' ? [{ value: 'week', label: 'Week' }] : []), { value: 'day', label: 'Day' }, { value: 'month', label: 'Month' }]} value={view} onChange={setView} />;
   const stepper = <div class="row nav-step"><IconBtn icon="chevL" label="Previous" onClick={() => step(-1)} /><Btn kind="gray" size="sm" onClick={() => setDay(sod(new Date()))}>Today</Btn><IconBtn icon="chevR" label="Next" onClick={() => step(1)} /></div>;

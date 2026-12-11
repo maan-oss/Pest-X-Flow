@@ -1,7 +1,7 @@
 import { h, Fragment, Component, render } from 'preact';
 import { useState, useEffect, useRef, useMemo, useLayoutEffect } from 'preact/hooks';
-import { S, boot, useStore, list, get, can, save, saveSettings, savePrefs, events, onError, resolveMember, labelOf } from './store.js';
-import { NAV, initNav, go, push, pop, onNav, stack, clearAnim, SPLIT, open, setLayoutRef, deselect, layoutNow } from './nav.js';
+import { S, boot, useStore, list, get, can, save, saveSettings, savePrefs, events, onError, resolveMember, labelOf, NOUN } from './store.js';
+import { NAV, initNav, go, push, pop, onNav, stack, clearAnim, SPLIT, open, setLayoutRef, deselect, layoutNow, recents } from './nav.js';
 import { Icon, APP_ICON , WORDMARK } from './icons.jsx';
 import { WelcomeArt, ImportArt, MapArt } from './art.jsx';
 import { useLayout, Overlays, Toasts, toast, present, Sheet, Btn, Field, Input, Select, Avatar, openMenu, Search, Ico, Pill, Empty, confirmBox, TooltipLayer, leaving } from './ui.jsx';
@@ -220,8 +220,10 @@ function togglePalette() {
   if (document.querySelector('.overlay')) return;
   openPalette();
 }
-function Palette({ close, q: q0, from }) {
+function Palette({ close, q: q0, from: from0 }) {
   const [q, setQ] = useState(q0);
+  // on a phone, search is a drawer that rises from the bottom (thumb side); on a computer, a panel near the top
+  const drawer = document.querySelector('.app')?.dataset.l === 'phone', from = drawer ? null : from0;
   // opened from a search field on the page, the panel grows out of that field: it starts exactly over it, clipped to
   // its shape, and opens out to full size; nothing inside is stretched
   const pan = useRef();
@@ -238,7 +240,7 @@ function Palette({ close, q: q0, from }) {
   const inp = useRef();
   useEffect(() => { const t = setTimeout(() => inp.current?.focus({ preventScroll: true }), 30); return () => clearTimeout(t); }, []);
   const gone = useRef(false);
-  const done = (fn) => { if (gone.current) return; gone.current = true; paletteOff = null; setClosing(true); leaving(close); setTimeout(() => { close(); fn?.(); }, 140); };
+  const done = (fn) => { if (gone.current) return; gone.current = true; paletteOff = null; inp.current?.blur(); setClosing(true); leaving(close); setTimeout(() => { close(); fn?.(); }, drawer ? 240 : 140); };
   useEffect(() => { paletteOff = () => done(); return () => { paletteOff = null; }; }, []);
   // Escape closes search wherever focus is (on a phone it may still be in the stand-in field for a moment)
   useEffect(() => pushLayer({ esc: () => done() }), []);
@@ -246,7 +248,13 @@ function Palette({ close, q: q0, from }) {
     const out = [];
     const add = (group, arr) => arr.length && out.push({ group, arr });
     const nav = [...NAV_ITEMS.flatMap((g) => g.items), { tab: 'import', label: 'Import from Excel', icon: 'importDoc' }, { tab: 'preferences', label: 'Settings', icon: 'gear' }].filter((x) => (!x.mod || can(x.mod)) && match(q, x.label));
-    if (!q) { add('Go to', nav.slice(0, 6).map((x) => ({ icon: x.icon, title: x.label, run: () => go(x.tab, true) }))); add('Create', newMenu().filter((x) => x && !x.sep).map((x) => ({ icon: x.icon, title: x.label, run: x.onClick }))); return out; }
+    if (!q) {
+      const rec = recents().map(({ c, id }) => ({ c, r: get(c, id) })).filter((x) => x.r && !x.r.deleted && (!MOD[x.c] || can(MOD[x.c]))).slice(0, 5);
+      add('Recent', rec.map(({ c, r }) => ({ icon: REC_ICON[c] || 'doc', title: labelOf(c, r), sub: NOUN[c] ? NOUN[c][0].toUpperCase() + NOUN[c].slice(1) : '', run: () => open(c, r.id) })));
+      if (!drawer) add('Create', newMenu().filter((x) => x && !x.sep).map((x) => ({ icon: x.icon, title: x.label, run: x.onClick })));
+      add('Go to', nav.slice(0, 6).map((x) => ({ icon: x.icon, title: x.label, run: () => go(x.tab, true) })));
+      return out;
+    }
     if (can('customers')) add('Customers', list('customers').filter((c) => match(q, c.name, c.email, c.phone, c.mobile, c.address, c.company)).slice(0, 6).map((c) => ({ icon: c.type === 'Residential' ? 'house' : 'building', title: c.name, sub: c.address || c.email, run: () => open('customers', c.id) })));
     if (can('customers')) add('Contacts', list('contacts').filter((c) => match(q, c.name, c.email, c.mobile)).slice(0, 4).map((c) => ({ icon: 'person', title: c.name, sub: get('customers', c.customerId)?.name, run: () => open('customers', c.customerId) })));
     if (can('jobs')) add('Jobs', list('jobs').filter((j) => match(q, j.number, j.title, get('customers', j.customerId)?.name)).slice(0, 6).map((j) => ({ icon: 'wrench', title: `${j.number} · ${j.title}`, sub: `${get('customers', j.customerId)?.name || ''} · ${j.status}`, run: () => open('jobs', j.id) })));
@@ -268,12 +276,20 @@ function Palette({ close, q: q0, from }) {
     else if (e.key === 'Escape') done();
   };
   useEffect(() => { document.querySelector('.pal-i.on')?.scrollIntoView({ block: 'nearest' }); }, [i]);
+  // the drawer follows a finger dragging its top down, and lets go past a third of the way or on a quick flick
+  const dg = useRef(null);
+  const dStart = (e) => { if (!drawer || e.target.closest('input,button')) return; dg.current = { y: e.clientY, dy: 0, v: 0, t: performance.now() }; pan.current.classList.add('drag'); e.currentTarget.setPointerCapture(e.pointerId); inp.current?.blur(); };
+  const dMove = (e) => { const d = dg.current; if (!d) return; const dy = Math.max(0, e.clientY - d.y), now = performance.now(); d.v = (dy - d.dy) / Math.max(1, now - d.t) * 1000; d.dy = dy; d.t = now; pan.current.style.transform = `translateY(${dy}px)`; };
+  const dEnd = () => { const d = dg.current; if (!d) return; dg.current = null; const el = pan.current; el.classList.remove('drag'); if (d.dy > el.offsetHeight / 3 || (d.v > 650 && d.dy > 24)) { el.style.setProperty('--from', d.dy + 'px'); done(); } else el.style.transform = ''; };
+  const creates = drawer && !q ? newMenu().filter((x) => x && !x.sep).slice(0, 4) : [];
   let n = -1;
-  return <div class={`overlay ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" aria-label="Search">
+  return <div class={`overlay ${drawer ? 'pal-dr' : ''} ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" aria-label="Search">
     <div class="backdrop" onClick={() => done()} />
-    <div ref={pan} class="palette glass-strong" onKeyDown={key}>
-      <div class="pal-in"><Icon name="search" size={22} style="color:var(--label2)" /><input ref={inp} autofocus value={q} placeholder={touch ? 'Search' : 'Search customers, jobs, invoices…'} enterKeyHint="search" autocomplete="off" autocorrect="off" spellcheck={false} onInput={(e) => setQ(e.currentTarget.value)} aria-label="Search" /><button class="btn plain sm" onClick={() => done()}>Cancel</button></div>
+    <div ref={pan} class={`palette ${drawer ? 'drawer' : 'glass-strong'}`} onKeyDown={key} onPointerDown={dStart} onPointerMove={dMove} onPointerUp={dEnd} onPointerCancel={dEnd}>
+      {drawer && <span class="grabber" aria-hidden="true" />}
+      <div class="pal-in"><Icon name="search" size={22} style="color:var(--label2)" /><input ref={inp} autofocus value={q} placeholder={touch ? 'Search' : 'Search customers, jobs, invoices…'} enterKeyHint="search" autocomplete="off" autocorrect="off" spellcheck={false} onInput={(e) => setQ(e.currentTarget.value)} aria-label="Search" />{drawer && q && <button type="button" class="pal-clear" aria-label="Clear search" onClick={() => { setQ(''); inp.current?.focus(); }}><Icon name="xCircle" size={18} /></button>}<button class="btn plain sm" onClick={() => done()}>Cancel</button></div>
       <div class="pal-res">
+        {creates.length > 0 && <div class="pal-new">{creates.map((x, k) => <button type="button" class="pal-nt" style={`--i:${k}`} onClick={() => done(x.onClick)}><Ico name={x.icon} soft /><span>{x.label.replace(/^New /, '')}</span></button>)}</div>}
         {res.map((g) => <><div class="pal-g">{g.group}</div>{g.arr.map((r) => { n++; const idx = n; return <button class={`pal-i ${idx === i ? 'on' : ''}`} onPointerMove={(e) => e.pointerType === 'mouse' && setI(idx)} onClick={() => done(r.run)}><Ico name={r.icon} soft /><div class="grow" style="min-width:0"><div class="ellip">{r.title}</div>{r.sub && <div class="c1 muted ellip">{r.sub}</div>}</div>{idx === i && <Icon name="arrowR" size={16} />}</button>; })}</>)}
         {!flat.length && <div class="empty" style="padding:28px"><p>No results for “{q}”</p></div>}
       </div>
@@ -294,6 +310,9 @@ const accentHex = () => {
     return near || '#' + [r, g, b].map((x) => Math.round(x).toString(16).padStart(2, '0')).join('').toUpperCase();
   } catch { return null; }
 };
+// how a recently opened record shows in search
+const REC_ICON = { customers: 'people', jobs: 'wrench', quotes: 'quote', invoices: 'receipt', deals: 'columns', tasks: 'tasks', team: 'idcard', documents: 'doc', sites: 'pin', submissions: 'form', expenses: 'dollar', templates: 'form' };
+const MOD = { customers: 'customers', jobs: 'jobs', quotes: 'quotes', invoices: 'invoices', deals: 'pipeline', tasks: 'tasks', team: 'team', documents: 'documents' };
 const BRANDS0 = ['#0A84FF', '#5E5CE6', '#30B0C7', '#34C759', '#FF9500', '#FF3B30', '#AF52DE', '#1D1D1F'];
 // The cards that float over the map for each step. The map itself stays put between steps, only these change.
 function StepCards({ g, v }) {
@@ -494,7 +513,7 @@ function App() {
   const [mounted, setMounted] = useState(() => [NAV.tab]);
   useEffect(() => onNav(() => navTick((n) => n + 1)), []);
   useEffect(() => { const f = () => navTick((n) => n + 1); addEventListener('circuit:nav', f); return () => removeEventListener('circuit:nav', f); }, []);
-  useEffect(() => { initLiquid(); boot().then(() => { applyTheme(); if (S.prefs.pinHash) setLocked(true); try { migrateTrade(); } catch {} setTimeout(() => setBooted(true), 350); startEngine(); startWeb(); }).catch((e) => { console.error(e); setBooted(true); }); }, []);
+  useEffect(() => { initLiquid(); boot().then(() => { applyTheme(); if (S.prefs.pinHash) setLocked(true); try { migrateTrade(); } catch {} setBooted(true); startEngine(); startWeb(); }).catch((e) => { console.error(e); setBooted(true); }); }, []);
   useEffect(() => { applyTheme(); const mq = matchMedia('(prefers-color-scheme: dark)'); mq.addEventListener('change', applyTheme); return () => mq.removeEventListener('change', applyTheme); }, [st.prefs.theme, st.prefs.accent, st.prefs.density, st.prefs.motion]);
   useEffect(() => onError((m) => toast(m, { icon: 'warn', color: 'var(--red)', duration: 4200 })), []);
   useEffect(() => { setMounted((m) => [NAV.tab, ...m.filter((t) => t !== NAV.tab)].slice(0, 3)); }, [NAV.tab]);
@@ -565,13 +584,21 @@ function BootSplash({ ready, pct }) {
   useEffect(() => {
     if (!ready) return;
     const el = document.getElementById('boot'); if (!el) return;
+    // the data is already on screen underneath: the splash just gets out of the way, quickly
     el.classList.add('gone'); document.documentElement.classList.add('booted');
-    const t = setTimeout(() => el.remove(), 700);
-    return () => clearTimeout(t);
+    const t = setTimeout(() => el.remove(), 300), u = setTimeout(() => document.documentElement.classList.add('settled'), 700);
+    return () => { clearTimeout(t); clearTimeout(u); };
   }, [ready]);
   return null;
 }
 
+// while the on-screen keyboard is up, the tab bar steps aside so the field and its suggestions have the room
+(() => {
+  const vv = window.visualViewport; let maxH = 0;
+  const kb = () => { const h = vv ? vv.height : innerHeight; maxH = Math.max(maxH, h, innerHeight); const t = document.activeElement?.matches?.('input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,[contenteditable=true]'); document.documentElement.classList.toggle('kb', !!t && h < maxH - 140); };
+  vv?.addEventListener('resize', kb); addEventListener('resize', kb); addEventListener('orientationchange', () => { maxH = 0; setTimeout(kb, 400); });
+  addEventListener('focusin', () => setTimeout(kb, 350)); addEventListener('focusout', () => setTimeout(kb, 120));
+})();
 initNav();
 render(<App />, document.getElementById('root'));
 // fetch the PDF and spreadsheet engines quietly once the app has settled (not on a data-saving connection)

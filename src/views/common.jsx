@@ -26,14 +26,37 @@ export function ELink({ c, id, label }) {
 }
 
 const EV_ICON = { create: ['plus', 'var(--blue)'], update: ['pencil', 'var(--gray)'], status: ['checkCircle', 'var(--green)'], delete: ['trash', 'var(--red)'], email: ['mail', 'var(--blue)'], sms: ['message', 'var(--green)'], call: ['phone', 'var(--green)'], note: ['note', 'var(--yellow)'], payment: ['dollar', 'var(--green)'], auto: ['auto', 'var(--purple)'], file: ['clip', 'var(--teal)'], form: ['form', 'var(--orange)'] };
-export function Timeline({ cu, j, ids, all, limit = 40, empty = 'No activity yet' }) {
+// What each kind of event looks like. A record being created shows that record's own icon (a plus would read as a
+// button to add something).
+export function evIcon(e) {
+  if (e.k === 'create') return [ELINK[e.c] || 'plus', 'var(--blue)'];
+  return EV_ICON[e.k] || EV_ICON.update;
+}
+// where an event leads: the record it is about, if that record still exists and is not the page you are already on
+function evTarget(e, here) {
+  if (!e.c || !e.i || e.i === here) return null;
+  const r = get(e.c, e.i); if (!r || r.deleted) return null;
+  if (e.c === 'sites') return r.customerId && r.customerId !== here ? () => open('customers', r.customerId) : null;
+  return ELINK[e.c] ? () => open(e.c, e.i) : null;
+}
+// A run of events, newest first. The line joins the first dot to the last and never runs past either end; every
+// event about another record opens it.
+export function TimelineList({ items, here, render }) {
+  return <ol class="tl">{items.map((e, i) => {
+    const [ic, c] = e.icon ? [e.icon, e.color] : evIcon(e), act = e.go !== undefined ? e.go : evTarget(e, here), Tag = act ? 'button' : 'div';
+    return <li class="tl-i" key={e.id || i} style={`--d:${Math.min(i, 8) * 35}ms`}><Tag class={`tl-b ${act ? 'click' : ''}`} onClick={act || undefined} type={act ? 'button' : undefined}>
+      <span class="tl-dot" style={`--c:${c}`}><Icon name={ic} size={12} sw={2.4} /></span><span class="tt">{e.x}</span><span class="tm">{e.tm ?? <>{rel(e.t)}{e.u && ` · ${memberName(e.u)}`}</>}</span>
+      {act && <Icon name="chevR" size={13} sw={2.4} class="tl-go" />}</Tag></li>;
+  })}</ol>;
+}
+export function Timeline({ cu, j, ids, all, limit = 40, empty = 'No activity yet', skip }) {
   useStore();
   const items = useMemo(() => {
     const idset = new Set(ids || []);
-    return events().filter((e) => all || (cu && e.cu === cu) || (j && (e.j === j || e.i === j)) || (idset.size && idset.has(e.i))).slice(0, limit);
+    return events().filter((e) => (!skip || !skip(e)) && (all || (cu && e.cu === cu) || (j && (e.j === j || e.i === j)) || (idset.size && idset.has(e.i)))).slice(0, limit);
   }, [S.version, cu, j, all, ids?.join()]);
   if (!items.length) return <div class="muted sub" style="padding:8px 4px">{empty}</div>;
-  return <div class="tl">{items.map((e, i) => { const [ic, c] = EV_ICON[e.k] || EV_ICON.update; return <div class="tl-i" style={`animation-delay:${Math.min(i, 8) * 35}ms`}><span class="tl-dot" style={`--c:${c}`}><Icon name={ic} size={12} sw={2.4} /></span><div class="tt">{e.x}</div><div class="tm">{rel(e.t)}{e.u && ` · ${memberName(e.u)}`}</div></div>; })}</div>;
+  return <TimelineList items={items} here={cu || j} />;
 }
 
 export function NoteBox({ cu, j, c, i }) {

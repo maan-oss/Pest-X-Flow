@@ -224,12 +224,38 @@ function MenuLayer({ close, items, x, y, anchor, press }) {
     </div>
   );
 }
+// On a phone, a menu that is a list of choices (a filter, a sort, a long list) rises as a drawer from the bottom where a
+// thumb can reach every row, grouped like a settings list with the chosen ones ticked. Drag it down or tap the page to
+// put it away; choosing a row closes it.
+function MenuDrawer({ close, items, title }) {
+  const ref = useRef(), done = useRef(false), dg = useRef(null), [closing, setClosing] = useState(false), t0 = useRef(performance.now());
+  const finish = (after) => { if (done.current) return; done.current = true; setClosing(true); leaving(close); setTimeout(() => { close(); after?.(); }, 230); };
+  useEsc(() => finish(), ref);
+  const dStart = (e) => { dg.current = { y: e.clientY, dy: 0, v: 0, t: performance.now() }; ref.current.classList.add('drag'); e.currentTarget.setPointerCapture(e.pointerId); };
+  const dMove = (e) => { const d = dg.current; if (!d) return; const dy = Math.max(0, e.clientY - d.y), now = performance.now(); d.v = (dy - d.dy) / Math.max(1, now - d.t) * 1000; d.dy = dy; d.t = now; ref.current.style.transform = `translateY(${dy}px)`; };
+  const dEnd = () => { const d = dg.current; if (!d) return; dg.current = null; const el = ref.current; el.classList.remove('drag'); if (d.dy > el.offsetHeight / 3 || (d.v > 650 && d.dy > 24)) { el.style.setProperty('--from', d.dy + 'px'); finish(); } else el.style.transform = ''; };
+  const groups = []; let g = null;
+  for (const it of items.filter(Boolean)) { if (it.sep || it.header || !g) { g = { label: it.header || '', rows: [] }; groups.push(g); } if (!it.sep && !it.header) g.rows.push(it); }
+  return <div class={`overlay pal-dr md-ov ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" aria-label={title || 'Options'}>
+    <div class="backdrop" onClick={() => performance.now() - t0.current > 400 && finish()} />
+    <div class="mdrawer" ref={ref}>
+      <div class="md-h" onPointerDown={dStart} onPointerMove={dMove} onPointerUp={dEnd} onPointerCancel={dEnd}><span class="grabber" aria-hidden="true" />{title && <div class="md-t">{title}</div>}</div>
+      <div class="md-b" role="menu">{groups.filter((x) => x.rows.length).map((x, gi) => <div class="md-grp" style={`--i:${gi}`}>{x.label && <div class="md-g">{x.label}</div>}<div class="md-card">
+        {x.rows.map((it) => <button type="button" role={it.checked !== undefined ? 'menuitemradio' : 'menuitem'} aria-checked={it.checked !== undefined ? !!it.checked : undefined} class={`md-i ${it.danger ? 'danger' : ''} ${it.checked ? 'on' : ''}`} disabled={it.disabled} onClick={() => { haptic(); finish(it.onClick); }}>
+          {it.icon && <Icon name={it.icon} size={20} />}<span class="grow">{it.label}</span>{it.checked !== undefined && <span class="md-chk">{it.checked && <Icon name="check" size={18} sw={2.6} />}</span>}</button>)}
+      </div></div>)}</div>
+    </div>
+  </div>;
+}
 // a menu still shrinking back into its button reopens from where it is when the button is pressed again
 const LIVE_MENUS = new Map();
 export const openMenu = (e, items, press) => {
   const anchor = e?.currentTarget instanceof Element && !(e.type === 'contextmenu') ? e.currentTarget : null;
   const live = anchor && LIVE_MENUS.get(anchor);
   if (live && live.closing()) { live.reopen(); return Promise.resolve(); }
+  const its = (items || []).filter(Boolean);
+  if (getLayout() === 'phone' && (its.some((i) => i.header || i.checked !== undefined) || its.filter((i) => !i.sep).length > 6))
+    return present(MenuDrawer, { items: its, title: anchor?.getAttribute('aria-label') || '' }, { sheet: false });
   return present(MenuLayer, { items, anchor, press, x: e?.clientX ?? innerWidth / 2, y: e?.clientY ?? innerHeight / 2 }, { sheet: false, menu: true });
 };
 // Menu buttons open on touch down, like UIKit's pull-down buttons, so you can slide straight onto a row.
@@ -279,6 +305,8 @@ export const PageCtx = createContext({ sub: false });
 export function Page({ title, subtitle, back, backLabel = 'Back', actions, children, narrow, noLT, ltExtra, class: cls = '', bodyClass = '', titleIcon }) {
   const [scrolled, set] = useState(false);
   const wide = useLayout() !== 'phone';
+  // the page the app opens on shows everything at once (no staggered entrance while the splash lifts)
+  const instant = useRef(!document.documentElement.classList.contains('settled')).current;
   const onScroll = (e) => { const s = e.currentTarget.scrollTop > (noLT ? 2 : 34); if (s !== scrolled) set(s); };
   // The bar's buttons float in one place and never move; the title scrolls away underneath them.
   const navHidden = false;
@@ -310,7 +338,7 @@ export function Page({ title, subtitle, back, backLabel = 'Back', actions, child
     return () => mo.disconnect();
   }, []);
   return (
-    <section class={`page ${scrolled ? 'scrolled' : ''} ${back ? 'sub' : ''} ${noLT ? 'nolt' : ''} ${cls}`}>
+    <section class={`page ${scrolled ? 'scrolled' : ''} ${back ? 'sub' : ''} ${noLT ? 'nolt' : ''} ${instant ? 'instant' : ''} ${cls}`}>
       <header class="navbar" ref={nbRef}>
         {back && <button type="button" class="back" onClick={back} aria-label={`Back to ${backLabel}`}><Icon name="chevL" size={26} sw={2.1} /><span>{backLabel}</span></button>}
         <div class="nav-title" aria-hidden={!scrolled}>{title}</div>

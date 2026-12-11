@@ -5,7 +5,7 @@ import { go, open, push } from '../nav.js';
 import { Icon } from '../icons.jsx';
 import { Page, Btn, IconBtn, Segmented, Row, Avatar, Pill, Empty, Ico, Section, MenuButton, toast, openMenu, Check, useLayout } from '../ui.jsx';
 import { AreaChart, BarChart, Donut, Spark, Ticker, Ring } from '../charts.jsx';
-import { Timeline, JobPill, jobType, Avatars, member, assetType, DateChip, DataTable } from './common.jsx';
+import { Timeline, TimelineList, JobPill, jobType, Avatars, member, assetType, DateChip, DataTable } from './common.jsx';
 import { money, compact, fmt, fmtDay, fmtTime, dayDiff, by, sum, round2, monthKey, addMonths, startOfMonth, sameDay, startOfWeek, addDays, rel, groupBy } from '../util.js';
 import { invStatus, invBalance, invTotal, computeAlerts, withAttach } from '../automation.js';
 import { sendQueued, gmailReady } from '../comms.jsx';
@@ -95,7 +95,7 @@ function ActivityFeed({ limit = 8 }) {
   useStore();
   const ev = events().filter((e) => e.k !== 'update').slice(0, limit);
   if (!ev.length) return <div class="muted sub">Activity from you and your team shows here.</div>;
-  return <div class="tl">{ev.map((e, i) => <div class="tl-i" style={`animation-delay:${i * 40}ms`}><span class="tl-dot" style={`--c:${{ create: 'var(--blue)', status: 'var(--green)', email: 'var(--blue)', call: 'var(--green)', payment: 'var(--green)', delete: 'var(--red)', auto: 'var(--purple)', form: 'var(--orange)', note: 'var(--yellow)' }[e.k] || 'var(--gray)'}`}><Icon name={{ create: 'plus', status: 'checkCircle', email: 'mail', call: 'phone', sms: 'message', payment: 'dollar', delete: 'trash', auto: 'auto', form: 'form', note: 'note', file: 'clip' }[e.k] || 'pencil'} size={11} sw={2.4} /></span><button class="tt" style="text-align:left" onClick={() => e.c && e.i && open(e.c, e.c === 'customers' ? e.i : e.i)}>{e.x}</button><div class="tm">{rel(e.t)}{e.u ? ` · ${member(e.u)?.name || ''}` : ''}</div></div>)}</div>;
+  return <TimelineList items={ev} />;
 }
 
 const KIND = { tasks: 'Task', invoices: 'Invoice', documents: 'Document', team: 'Licence or training', customers: 'Service due', jobs: 'Job today', outbox: 'Outbox' };
