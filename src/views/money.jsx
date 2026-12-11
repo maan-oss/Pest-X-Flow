@@ -47,7 +47,7 @@ export async function sendDoc(kind, rec) {
   return sent;
 }
 export async function printDoc(kind, rec) {
-  try { await preparing('PDF', async () => { const blob = financialPdf({ kind, rec }); await saveFile(`${kind === 'quote' ? 'Quote' : kind === 'receipt' ? 'Receipt' : 'Invoice'} ${rec.number}.pdf`, blob); });} catch (e) { toastError(e); }
+  try { await preparing('PDF', async () => { const blob = await financialPdf({ kind, rec }); await saveFile(`${kind === 'quote' ? 'Quote' : kind === 'receipt' ? 'Receipt' : 'Invoice'} ${rec.number}.pdf`, blob); });} catch (e) { toastError(e); }
 }
 
 // ---------- Quotes list ----------
@@ -204,7 +204,7 @@ export function DocEditor({ id, view, back, backLabel }) {
     <div class="hero-actions rise mt16" style="animation-delay:60ms">
       <button class="qa" onClick={() => { flush.flush?.(latest.current); sendDoc(kind, get(C, id)); }}><Icon name="mail" size={22} />Email</button>
       <button class="qa" onClick={() => { flush.flush?.(latest.current); printDoc(kind, get(C, id)); }}><Icon name="download" size={22} />PDF</button>
-      <button class="qa" onClick={async () => { flush.flush?.(latest.current); try { await sharePdf(`${kind === 'quote' ? 'Quote' : 'Invoice'} ${rec.number}.pdf`, financialPdf({ kind, rec: get(C, id) })); } catch (e) { toastError(e); } }}><Icon name="share" size={22} />Share</button>
+      <button class="qa" onClick={async () => { flush.flush?.(latest.current); try { await sharePdf(`${kind === 'quote' ? 'Quote' : 'Invoice'} ${rec.number}.pdf`, await financialPdf({ kind, rec: get(C, id) })); } catch (e) { toastError(e); } }}><Icon name="share" size={22} />Share</button>
       <button class="qa" onClick={(e) => openMenu(e, kind === 'quote' ? quoteMenu(rec) : invMenu(rec))}><Icon name="more" size={22} />More</button>
     </div>
     <div class="mt16"><Segmented options={[{ value: 'edit', label: 'Edit' }, { value: 'preview', label: 'Preview' }]} value={mode} onChange={setMode} /></div>

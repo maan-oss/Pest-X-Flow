@@ -156,7 +156,7 @@ async function buildFile(def, R, fmt_) {
   const columns = res.columns.map((c) => ({ label: c.label, get: (x) => { const v = c.get(x); return fmt_ === 'pdf' && c.f ? c.f(v) : v; }, r: c.r }));
   const name = `${def.title} — ${R.label}`;
   const totals = res.columns.map((c) => { const nums = c.r ? res.rows.map((x) => c.get(x)).filter((v) => typeof v === 'number') : []; if (!nums.length || /%|rate|days|age/i.test(c.label)) return ''; const t = round2(nums.reduce((a, b) => a + b, 0)); return c.f ? c.f(t) : t.toLocaleString(); });
-  if (fmt_ === 'pdf') return { filename: `${name}.pdf`, blob: tablePdf({ title: def.title, subtitle: R.label, kpis: res.kpis.slice(0, 4), columns, rows: res.rows, totals }) };
+  if (fmt_ === 'pdf') return { filename: `${name}.pdf`, blob: await tablePdf({ title: def.title, subtitle: R.label, kpis: res.kpis.slice(0, 4), columns, rows: res.rows, totals }) };
   if (fmt_ === 'xlsx') return { filename: `${name}.xlsx`, blob: await xlsxBlob([{ sheet: def.title, columns, rows: res.rows }]) };
   return { filename: `${name}.csv`, blob: new Blob([toCSV(res.rows, columns)], { type: 'text/csv' }) };
 }

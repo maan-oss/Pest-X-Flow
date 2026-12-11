@@ -8,7 +8,10 @@ self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches
 self.addEventListener('activate', (e) => { e.waitUntil((async () => { for (const k of await caches.keys()) if (k !== CACHE) await caches.delete(k); await self.clients.claim(); })()); });
 self.addEventListener('fetch', (e) => {
   const r = e.request, u = new URL(r.url);
-  if (r.method !== 'GET' || u.origin !== location.origin || r.mode !== 'navigate' || u.pathname.startsWith('/api')) return;
+  if (r.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api')) return;
+  // code chunks have their content in their name, so a saved copy is always right
+  if (u.pathname.startsWith('/chunks/')) { e.respondWith(caches.open(CACHE).then((c) => c.match(r).then((hit) => hit || fetch(r).then((res) => { if (res.ok) c.put(r, res.clone()); return res; })))); return; }
+  if (r.mode !== 'navigate') return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const net = fetch(r).then((res) => { if (res.ok) cache.put('/', res.clone()); return res; });

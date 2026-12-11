@@ -6,7 +6,7 @@ import { Icon, APP_ICON , WORDMARK } from './icons.jsx';
 import { WelcomeArt, ImportArt, MapArt } from './art.jsx';
 import { useLayout, Overlays, Toasts, toast, present, Sheet, Btn, Field, Input, Select, Avatar, openMenu, Search, Ico, Pill, Empty, confirmBox, TooltipLayer, leaving } from './ui.jsx';
 import { AddressField, Floating, ColorPop, pushLayer } from './controls.jsx';
-import { brandMark, BRAND_DEFAULT } from './files.js';
+import { brandMark, BRAND_DEFAULT, warmFileLibs } from './files.js';
 import { initLiquid, TabPhysics, Spring } from './liquid.js';
 import { match, hashPin, uid, fmtDay, money, sleep } from './util.js';
 import { DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_PIPELINES, DEFAULT_FOLDERS, DEFAULT_FORMS, DEFAULT_PRICEBOOK } from './defaults.js';
@@ -574,6 +574,8 @@ function BootSplash({ ready, pct }) {
 
 initNav();
 render(<App />, document.getElementById('root'));
+// fetch the PDF and spreadsheet engines quietly once the app has settled (not on a data-saving connection)
+if (!navigator.connection?.saveData) setTimeout(() => (window.requestIdleCallback || setTimeout)(() => warmFileLibs()), 6000);
 // keep the app on the device for weak or no connection (only where it is served from its own site)
 if ('serviceWorker' in navigator && location.protocol === 'https:' && /(^|\.)vercel\.app$|^pestx/i.test(location.hostname) && !__DEV__) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 if (typeof __DEV__ !== 'undefined' && __DEV__) import('./debug.js').then((m) => m.install({ openPalette }));

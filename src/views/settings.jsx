@@ -1,13 +1,12 @@
 import { h, Fragment } from 'preact';
 import { useState, useMemo, useRef } from 'preact/hooks';
-import { readSheet } from 'read-excel-file/universal';
 import { S, useStore, list, get, save, saveSettings, savePrefs, can, COLS, trashed, restore, purge, events, whenSaved, NOUN, labelOf, logEvent, files } from '../store.js';
 import { push, go } from '../nav.js';
 import { Icon, ICON_CHOICES, APP_ICON } from '../icons.jsx';
 import { Page, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, NumInput, Slider, Segmented, Row, Pill, Empty, Ico, Section, FRow, Toggle, present, toast, toastError, confirmBox, Swatches, IconGrid, Drop, openMenu, MenuButton, fmtPhoneAU } from '../ui.jsx';
 import { AddressField, Floating, ColorPop } from '../controls.jsx';
 import { fmt, rel, uid, hashPin, isEmail, safeUrl, isoDay, sanitize, parseCSV, round2, addMonths, by, match } from '../util.js';
-import { saveFile, xlsxBlob, brandMark, BRAND_DEFAULT, preparing } from '../files.js';
+import { saveFile, xlsxBlob, brandMark, BRAND_DEFAULT, preparing, readSheetLib } from '../files.js';
 import { gmailReady } from '../comms.jsx';
 import { runEngine, nextDueOf } from '../automation.js';
 import { DEFAULT_SETTINGS } from '../defaults.js';
@@ -331,7 +330,7 @@ export function ImportRoot({ back, backLabel }) {
     setFname(f.name);
     try {
       let data;
-      if (/\.xlsx$/i.test(f.name) || /spreadsheetml/.test(f.type)) data = await readSheet(f);
+      if (/\.xlsx$/i.test(f.name) || /spreadsheetml/.test(f.type)) data = await (await readSheetLib())(f);
       else if (/\.(csv|txt|tsv)$/i.test(f.name) || /csv|text/.test(f.type)) data = parseCSV(await f.text());
       else throw new Error('Use an .xlsx or .csv file. In Excel, choose File → Save As → Excel Workbook or CSV.');
       data = (data || []).filter((r) => r && r.some((c) => c != null && String(c).trim() !== ''));

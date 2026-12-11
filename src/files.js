@@ -1,7 +1,12 @@
 // Documents out: PDFs (quotes, invoices, receipts, job reports, forms, reports), Excel/CSV exports and
 // accounting-system import files (Xero, QuickBooks Online).
-import { jsPDF } from 'jspdf';
-import writeExcelFile from 'write-excel-file/universal';
+// The PDF and spreadsheet engines are big and only needed when a file is made, so they load on first use (and are
+// fetched quietly in the background a little after start-up, so they are usually there already, even offline).
+let JSPDF = null, XLSXW = null;
+const pdfLib = () => (JSPDF ? Promise.resolve(JSPDF) : import('jspdf').then((m) => (JSPDF = m.jsPDF)));
+const xlsxLib = () => (XLSXW ? Promise.resolve(XLSXW) : import('write-excel-file/universal').then((m) => (XLSXW = m.default)));
+export const readSheetLib = () => import('read-excel-file/universal').then((m) => m.readSheet);
+export function warmFileLibs() { pdfLib().catch(() => {}); xlsxLib().catch(() => {}); readSheetLib().catch(() => {}); }
 import { S, get, list, files } from './store.js';
 import { money, fmt, fmtTime, totals, toCSV, round2, isoDay } from './util.js';
 import { toast, toastError } from './ui.jsx';
@@ -149,7 +154,8 @@ export function docModel(kind, rec) {
     foot: [b.name, b.abn && `ABN ${b.abn}`, b.phone, b.email].filter(Boolean).join('  ·  '),
   };
 }
-export function financialPdf({ kind, rec }) {
+export async function financialPdf({ kind, rec }) {
+  const jsPDF = await pdfLib();
   const m = docModel(kind, rec);
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 46, CW = W - 2 * M;
@@ -223,6 +229,7 @@ export function payLink(inv) {
 }
 
 export async function formPdf(sub) {
+  const jsPDF = await pdfLib();
   const tpl = get('formTemplates', sub.templateId) || { name: 'Form', fields: [] };
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 48;
@@ -247,7 +254,8 @@ export async function formPdf(sub) {
   return doc.output('blob');
 }
 
-export function tablePdf({ title, subtitle, kpis = [], columns, rows, totals }) {
+export async function tablePdf({ title, subtitle, kpis = [], columns, rows, totals }) {
+  const jsPDF = await pdfLib();
   const doc = new jsPDF({ unit: 'pt', format: 'a4', orientation: columns.length > 5 ? 'landscape' : 'portrait' });
   const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 40, CW = W - 2 * M;
   let y = header(doc, title, subtitle, W, M);
@@ -284,7 +292,7 @@ export async function xlsxBlob(sheets) {
     data: [columns.map((c) => ({ value: c.label, fontWeight: 'bold' })), ...rows.map((r) => columns.map((c) => { const v = c.get ? c.get(r) : r[c.key]; return typeof v === 'number' ? { value: v, type: Number } : { value: v == null ? '' : String(v).replace(/^[=+\-@]/, "'$&"), type: String }; }))],
     columns: columns.map((c) => ({ width: c.w || Math.min(48, Math.max(10, String(c.label).length + 4)) })),
   }));
-  return writeExcelFile(data).toBlob();
+  return (await xlsxLib())(data).toBlob();
 }
 export const exportCSV = (name, columns, rows) => saveFile(`${name}.csv`, toCSV(rows, columns));
 export async function exportXLSX(name, columns, rows) { try { return await preparing('spreadsheet', async () => saveFile(`${name}.xlsx`, await xlsxBlob([{ sheet: name, columns, rows }]))); } catch (e) { toastError(e); } }
@@ -348,6 +356,7 @@ async function imageData(ref, max = 1400) {
   } catch { return null; }
 }
 export async function jobReportPdf(j0) {
+  const jsPDF = await pdfLib();
   const j = { ...j0, title: pdfSafe(j0.title), description: j0.description && pdfSafe(j0.description), checklist: (j0.checklist || []).map((x) => ({ ...x, text: pdfSafe(x.text) })), attachments: (j0.attachments || []).map((f) => ({ ...f, caption: f.caption && pdfSafe(f.caption) })) };
   const rp0 = j0.report || {}, rp = { ...rp0, work: rp0.work && pdfSafe(rp0.work), findings: rp0.findings && pdfSafe(rp0.findings), recommendations: rp0.recommendations && pdfSafe(rp0.recommendations) };
   const doc = new jsPDF({ unit: 'pt', format: 'a4' });
