@@ -2730,8 +2730,10 @@ html:not([data-theme=dark]){--mat-chrome:rgba(249,246,242,.8);--pop:rgba(254,252
 [data-theme=dark] .swatch{box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
 [data-theme=dark] .swatch.on::after{border-color:color-mix(in srgb,var(--c) 55%,#fff)}
 /* chips that scroll sideways fade out at the edge of their column (a sticky veil, not a mask, so the glass lens still works) */
-.seg-scroll::after{content:"";position:absolute;top:0;bottom:0;left:calc(100% - 40px);width:40px;background:linear-gradient(90deg,transparent,var(--bg) 85%);pointer-events:none;z-index:4;opacity:0;transition:opacity .25s var(--ease)}
-.seg-scroll.ovf-r::after{opacity:1}
+.seg-scroll::after,.seg-scroll::before{content:"";position:absolute;top:0;bottom:0;width:40px;pointer-events:none;z-index:4;opacity:0;transition:opacity .25s var(--ease);transform:translateX(var(--sx,0px))}
+.seg-scroll::after{left:calc(100% - 40px);background:linear-gradient(90deg,transparent,var(--bg) 85%)}
+.seg-scroll::before{left:0;background:linear-gradient(270deg,transparent,var(--bg) 85%)}
+.seg-scroll.ovf-r::after,.seg-scroll.ovf-l::before{opacity:1}
 .seg-scroll{position:relative}
 /* list rows with an address: the meta line and the address each wrap on their own, the address to two lines at most */
 .lr .lt2.addr{display:block;-webkit-line-clamp:unset;overflow:visible}

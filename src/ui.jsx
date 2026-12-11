@@ -392,9 +392,11 @@ export const IconBtn = ({ icon, label, onClick, class: cls = '', size = 22, disa
 export function Field({ label, error, hint, children, class: cls = '' }) {
   const ref = useRef();
   useLayoutEffect(() => {
-    const f = ref.current; if (!f || !label || typeof label !== 'string') return;
+    const f = ref.current; if (!f || !label) return;
+    // the control is named by its label, whether the label is plain text or has extras (a required star)
+    const text = typeof label === 'string' ? label : (f.querySelector(':scope>label')?.textContent || '').replace(/\s*\*\s*$/, '').trim();
     const c = f.querySelector('input:not([type=hidden]),textarea,select,button,[role=combobox]');
-    if (c && !c.getAttribute('aria-label') && !c.getAttribute('aria-labelledby')) c.setAttribute('aria-label', label);
+    if (text && c && !c.getAttribute('aria-label') && !c.getAttribute('aria-labelledby')) c.setAttribute('aria-label', text);
   });
   return <div class={`field ${cls}`} ref={ref}>{label && <label>{label}</label>}{children}{error && <div class="ferr" role="alert">{error}</div>}{hint && !error && <div class="fhint">{hint}</div>}</div>;
 }
@@ -486,7 +488,7 @@ export function Segmented({ options, value, onChange, block, class: cls = '', si
   // in a sideways-scrolling row, a soft fade marks that more options sit past the edge (until it is scrolled)
   useEffect(() => {
     const sc = ref.current?.parentElement; if (!sc || !sc.classList.contains('seg-scroll')) return;
-    const upd = () => sc.classList.toggle('ovf-r', sc.scrollWidth > sc.clientWidth + 2 && sc.scrollLeft < 4);
+    const upd = () => { const x = sc.scrollLeft; sc.style.setProperty('--sx', x + 'px'); sc.classList.toggle('ovf-r', x + sc.clientWidth < sc.scrollWidth - 2); sc.classList.toggle('ovf-l', x > 2); };
     const ro = new ResizeObserver(upd); ro.observe(sc); ro.observe(ref.current); sc.addEventListener('scroll', upd, { passive: true }); upd();
     return () => { ro.disconnect(); sc.removeEventListener('scroll', upd); };
   }, []);
