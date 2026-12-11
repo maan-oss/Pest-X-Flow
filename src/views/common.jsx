@@ -11,7 +11,7 @@ export const jobStatus = (s) => JOB_STATUSES.find((x) => x.name === s) || JOB_ST
 export const JobPill = ({ s }) => <Pill c={jobStatus(s).color} dot>{s}</Pill>;
 export const QuotePill = ({ s }) => <Pill c={QUOTE_STATUSES[s] || 'var(--gray)'} dot>{s}</Pill>;
 export const InvPill = ({ s }) => <Pill c={INVOICE_STATUSES[s] || 'var(--gray)'} dot>{s}</Pill>;
-export const jobType = (n) => (S.settings?.jobTypes || []).find((t) => t.name === n) || { name: n || 'Job', icon: 'wrench', color: 'var(--gray)' };
+export const jobType = (n) => (S.settings?.jobTypes || []).find((t) => t.name === n) || { name: n || 'Job', icon: 'wrench', color: 'var(--accent)' };
 export const taskType = (n) => (S.settings?.taskTypes || []).find((t) => t.name === n) || { name: n || 'Task', icon: 'tasks', color: 'var(--gray)' };
 export const assetType = (n) => (S.settings?.assetTypes || []).find((t) => t.name === n) || { name: n, icon: 'box', months: 12 };
 export const custIcon = (c) => c?.icon || (c?.type === 'Residential' ? 'house' : c?.type === 'Industrial' ? 'factory' : 'building');
@@ -66,13 +66,22 @@ export function Attachments({ c, rec, readOnly, value, onChange }) {
   const add = async (fl) => { const up = await uploadFiles(fl); if (up.length) { put([...cur(), ...up], `Added ${up.length} attachment${up.length > 1 ? 's' : ''}`); if (!held) toast(`${up.length} file${up.length > 1 ? 's' : ''} attached`, { icon: 'clip', color: 'var(--teal)' }); } };
   const pick = (e) => { const fl = e.currentTarget.files; if (fl?.length) add(fl); e.currentTarget.value = ''; };
   const touch = coarse();
-  return <div class="col gap12">
-    {atts.length > 0 && <div class="thumbs">{atts.map((f, i) => <FileThumb f={f} onRemove={readOnly ? null : () => put(cur().filter((_, j) => j !== i), `Removed attachment ${f.name}`)} />)}</div>}
-    {!readOnly && touch && <div class="ph-add">
-      <label class="ph-btn on"><Icon name="camera" size={21} sw={2} /><span>Take photo</span><input type="file" accept="image/*" capture="environment" hidden onChange={pick} /></label>
-      <label class="ph-btn"><Icon name="photo" size={21} sw={2} /><span>Add from library</span><input type="file" accept="image/*" multiple hidden onChange={pick} /></label>
-    </div>}
-    {!readOnly && <Drop compact={touch} onFiles={add} label={touch ? 'Add a PDF or document' : 'Add photos or files'} icon={touch ? 'clip' : 'camera'} accept="image/*,application/pdf,.docx,.xlsx,.csv,.txt" />}
+  const [over, setOver] = useState(0), [busy, setBusy] = useState(0);
+  const inp = useRef(), cam = useRef(), lib = useRef();
+  const take = async (fl) => { const n = fl?.length || 0; if (!n) return; setBusy(n); try { await add(fl); } finally { setBusy(0); } };
+  const pickIt = (e) => { const fl = e.currentTarget.files; if (fl?.length) take([...fl]); e.currentTarget.value = ''; };
+  const addMenu = (e) => {
+    if (!touch) return inp.current.click();
+    openMenu(e.currentTarget, [{ label: 'Take photo', icon: 'camera', onClick: () => cam.current.click() }, { label: 'Photo library', icon: 'photo', onClick: () => lib.current.click() }, { label: 'Choose file', icon: 'doc', onClick: () => inp.current.click() }]);
+  };
+  // one grid: every file is the same tile, and adding is the last tile in the row; drop files anywhere on it
+  return <div class={`fgrid ${over ? 'over' : ''}`}
+    onDragEnter={readOnly ? undefined : (e) => { e.preventDefault(); setOver((n) => n + 1); }} onDragOver={readOnly ? undefined : (e) => e.preventDefault()}
+    onDragLeave={readOnly ? undefined : () => setOver((n) => Math.max(0, n - 1))} onDrop={readOnly ? undefined : (e) => { e.preventDefault(); setOver(0); take([...e.dataTransfer.files]); }}>
+    {atts.map((f, i) => <FileThumb key={f.aid || f.lid || i} f={f} list={atts} onRemove={readOnly ? null : () => put(cur().filter((_, j) => j !== i), `Removed attachment ${f.name}`)} />)}
+    {Array.from({ length: busy }).map(() => <div class="ft"><div class="ft-tile up"><span class="spinner" /></div><div class="ft-name faint">Uploading…</div></div>)}
+    {!readOnly && <div class="ft ft-add"><button type="button" class="ft-tile" onClick={addMenu} aria-label="Add photos or files"><span class="ft-plus"><Icon name={over ? 'download' : 'plus'} size={22} sw={2.2} /></span></button><div class="ft-name">{over ? 'Drop to add' : atts.length ? 'Add' : 'Add files'}</div>
+      <input ref={inp} type="file" accept="image/*,application/pdf,.docx,.xlsx,.csv,.txt" multiple hidden onChange={pickIt} /><input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={pickIt} /><input ref={lib} type="file" accept="image/*" multiple hidden onChange={pickIt} /></div>}
     {readOnly && !atts.length && <div class="c1 muted">Nothing attached.</div>}
   </div>;
 }
@@ -103,9 +112,9 @@ export function PickField({ c, value, onChange, placeholder = 'Choose', title, f
 export function MemberChips({ value = [], onChange, single }) {
   useStore();
   const team = list('team').filter((m) => m.active !== false);
-  return <div class="chips">{team.map((m) => { const on = single ? value === m.id : value.includes(m.id); return <button class={`chip ${on ? 'on' : ''}`} onClick={() => onChange(single ? (on ? '' : m.id) : on ? value.filter((x) => x !== m.id) : [...value, m.id])}><Avatar name={m.name} c={m.color} size={20} />{m.name.split(' ')[0]}</button>; })}{!team.length && <span class="muted sub">Add team members under Team</span>}</div>;
+  return <div class="chips">{team.map((m) => { const on = single ? value === m.id : value.includes(m.id); return <button class={`chip ${on ? 'on' : ''}`} onClick={() => onChange(single ? (on ? '' : m.id) : on ? value.filter((x) => x !== m.id) : [...value, m.id])}><Avatar m={m} size={20} />{m.name.split(' ')[0]}</button>; })}{!team.length && <span class="muted sub">Add team members under Team</span>}</div>;
 }
-export const Avatars = ({ ids: raw = [], size = 24 }) => { const ids = [...new Set(raw || [])]; return <span class="avatars">{ids.slice(0, 3).map((id) => { const m = member(id); return m && <Avatar name={m.name} c={m.color} size={size} />; })}{ids.length > 3 && <span class="c1 muted" style="margin-left:4px">+{ids.length - 3}</span>}</span>; };
+export const Avatars = ({ ids: raw = [], size = 24 }) => { const ids = [...new Set(raw || [])]; return <span class="avatars">{ids.slice(0, 3).map((id) => { const m = member(id); return m && <Avatar m={m} size={size} />; })}{ids.length > 3 && <span class="c1 muted" style="margin-left:4px">+{ids.length - 3}</span>}</span>; };
 
 // Bulk selection bar
 export function BulkBar({ count, actions, onClear, active }) {

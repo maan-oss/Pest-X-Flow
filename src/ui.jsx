@@ -1,6 +1,7 @@
 import { h, Fragment, createContext } from 'preact';
 import { useState, useEffect, useRef, useLayoutEffect, useContext, useCallback, useMemo } from 'preact/hooks';
 import { Icon } from './icons.jsx';
+import { Art } from './art.jsx';
 import { initials, colorFor, uid } from './util.js';
 import { S, ValidationError, files } from './store.js';
 import { Select, TextArea, DateField, NumInput, Suggest, Slider, Floating, TooltipLayer, pushLayer, kbdMode } from './controls.jsx';
@@ -369,14 +370,41 @@ export function Field({ label, error, hint, children, class: cls = '' }) {
   });
   return <div class={`field ${cls}`} ref={ref}>{label && <label>{label}</label>}{children}{error && <div class="ferr" role="alert">{error}</div>}{hint && !error && <div class="fhint">{hint}</div>}</div>;
 }
+export function fmtPhoneAU(v) {
+  const raw = String(v || '').trim(); if (!raw) return raw;
+  let d = raw.replace(/[^\d+]/g, ''); if (d.startsWith('+61')) d = '0' + d.slice(3); else if (d.startsWith('61') && d.length === 11) d = '0' + d.slice(2);
+  if (/^0[45]\d{8}$/.test(d)) return `${d.slice(0, 4)} ${d.slice(4, 7)} ${d.slice(7)}`;
+  if (/^0[2378]\d{8}$/.test(d)) return `${d.slice(0, 2)} ${d.slice(2, 6)} ${d.slice(6)}`;
+  if (/^1[38]00\d{6}$/.test(d)) return `${d.slice(0, 4)} ${d.slice(4, 7)} ${d.slice(7)}`;
+  if (/^13\d{4}$/.test(d)) return `${d.slice(0, 2)} ${d.slice(2, 4)} ${d.slice(4)}`;
+  return raw;
+}
+const DOMAINS = ['gmail.com', 'outlook.com', 'hotmail.com', 'yahoo.com', 'icloud.com', 'bigpond.com', 'bigpond.net.au', 'live.com.au', 'outlook.com.au', 'hotmail.com.au', 'yahoo.com.au', 'optusnet.com.au', 'tpg.com.au', 'iinet.net.au'];
+const lev = (a, b) => { const m = a.length, n = b.length; if (Math.abs(m - n) > 2) return 9; const d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]); for (let j = 1; j <= n; j++) d[0][j] = j;
+  for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[m][n]; };
+export function emailFix(v) {
+  const m = /^([^@\s]+)@([^@\s]+\.[a-z.]{2,})$/i.exec(String(v || '').trim()); if (!m) return null;
+  const dom = m[2].toLowerCase(); if (DOMAINS.includes(dom) || /^(mail|me|mac|live|msn|aol|ymail|gmx|zoho|proton|protonmail|fastmail|hey)\.(com|me|net)(\.au)?$/.test(dom) || /\.(gov|edu|org|net)\.au$/.test(dom)) return null;
+  let best = null, bd = 3; for (const x of DOMAINS) { const k = lev(dom, x); if (k < bd) { bd = k; best = x; } }
+  return best && bd <= 2 ? `${m[1]}@${best}` : null;
+}
 export function Input({ value, onChange, type = 'text', placeholder, error, autofocus, min, max, step, inputmode, class: cls = '', disabled, onKeyDown, maxLength = 500, onBlur, autocomplete, suggest, label, stepper }) {
   const ref = useRef();
   if (type === 'date' || type === 'datetime-local') return <DateField value={value} onChange={onChange} time={type !== 'date'} disabled={disabled} error={error} />;
   if (type === 'number') return <NumInput value={value} onChange={onChange} min={min} max={max} step={step ? Number(step) : 1} decimals={inputmode === 'numeric' ? 0 : 2} disabled={disabled} class={`${error ? 'err' : ''} ${cls}`} label={label} stepper={stepper} />;
+  // a phone number is tidied into the usual Australian grouping when you leave the field; an email with a common
+  // domain typo offers the fix underneath
+  const blur = (e) => {
+    if (type === 'tel') { const f = fmtPhoneAU(e.currentTarget.value); if (f !== e.currentTarget.value) onChange?.(f); }
+    if (type === 'email') { const t = (e.currentTarget.value || '').trim(); if (t !== e.currentTarget.value) onChange?.(t); }
+    onBlur?.(e);
+  };
+  const fix = type === 'email' ? emailFix(value) : null;
   return <>
-    <input ref={ref} class={`input ${error ? 'err' : ''} ${cls}`} type={type} value={value ?? ''} placeholder={placeholder} autofocus={autofocus} inputMode={inputmode} disabled={disabled} maxLength={maxLength} autocomplete={suggest ? "off" : autocomplete || 'off'} spellcheck={type === 'text'} aria-label={label} aria-invalid={!!error} onKeyDown={onKeyDown} onBlur={onBlur}
+    <input ref={ref} class={`input ${error ? 'err' : ''} ${cls}`} type={type} value={value ?? ''} placeholder={placeholder} autofocus={autofocus} inputMode={inputmode || (type === 'tel' ? 'tel' : type === 'email' ? 'email' : undefined)} disabled={disabled} maxLength={maxLength} autocomplete={suggest ? "off" : autocomplete || 'off'} spellcheck={type === 'text'} aria-label={label} aria-invalid={!!error} onKeyDown={onKeyDown} onBlur={blur}
       onInput={(e) => onChange?.(e.currentTarget.value)} />
     {suggest && <Suggest input={ref} items={suggest} value={value ?? ''} onPick={(v) => onChange?.(v)} />}
+    {fix && <button type="button" class="efix" onClick={() => onChange?.(fix)}>Did you mean <b>{fix}</b>?</button>}
   </>;
 }
 export function Search({ value, onChange, placeholder = 'Search', autofocus, class: cls = '' }) {
@@ -436,11 +464,20 @@ export function Segmented({ options, value, onChange, block, class: cls = '', si
 export const Stepper = ({ value, onChange, min = 0, max = 99 }) => <div class="stepper"><button type="button" aria-label="Decrease" disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))}><span>−</span></button><i /><button type="button" aria-label="Increase" disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))}><span>+</span></button></div>;
 
 // ---------- Display ----------
-export const Avatar = ({ name, size = 32, c }) => <span class="avatar" style={`width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;--c:${c || colorFor(name)}`} aria-hidden="true">{initials(name)}</span>;
+// A person: their photo if they have one, otherwise initials on a tint of their colour. A placeholder name ("Owner")
+// shows a person silhouette instead of a lone letter.
+const GENERIC = /^(owner|admin|manager|technician|me|you|user|staff|team member)?$/i;
+export function Avatar({ name, size = 32, c, photo, m }) {
+  if (m) { name = name || m.name; c = c || m.color; photo = photo || m.photo; }
+  const url = useFileUrl(photo || null);
+  const generic = GENERIC.test(String(name || '').trim());
+  return <span class={`avatar ${url ? 'ph' : ''}`} style={`width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;--c:${c || colorFor(name || '')}`} aria-hidden="true">
+    {url ? <img src={url} alt="" draggable={false} /> : generic ? <Icon name="person" size={Math.round(size * 0.56)} sw={2} /> : initials(name)}</span>;
+}
 export const Pill = ({ c, children, dot, lg }) => <span class={`pill ${dot ? 'pd' : ''} ${lg ? 'lg' : ''}`} style={c ? `--c:${c}` : ''}>{children}</span>;
 export const Ico = ({ name, c, soft, round, size, isz }) => <span class={`ico ${soft ? 'soft' : ''} ${round ? 'round' : ''} ${size || ''}`} style={c ? `--c:${c}` : ''}><Icon name={name} size={isz || (size === 'lg' ? 24 : size === 'xl' ? 34 : 18)} sw={soft ? 1.8 : 2} /></span>;
 export function Empty({ icon = 'inbox', title, message, action }) {
-  return <div class="empty"><div class="ei"><Icon name={icon} size={30} /></div><h3>{title}</h3>{message && <p>{message}</p>}{action && <div class="mt8">{action}</div>}</div>;
+  return <div class="empty"><Art name={icon} /><h3>{title}</h3>{message && <p>{message}</p>}{action && <div class="mt8">{action}</div>}</div>;
 }
 export const Skeleton = ({ rows = 6 }) => <div class="list">{Array.from({ length: rows }).map(() => <div class="lr"><div class="skel" style="width:30px;height:30px;border-radius:8px" /><div class="grow"><div class="skel" style="height:12px;width:45%" /><div class="skel mt8" style="height:10px;width:28%" /></div></div>)}</div>;
 export const Card = ({ title, action, children, pad, class: cls = '', style }) => <div class={`card ${pad ? 'pad' : ''} ${cls}`} style={style}>{title && <div class="card-h"><h3>{title}</h3>{action && <div class="more">{action}</div>}</div>}{children}</div>;
@@ -518,17 +555,62 @@ export function useFileUrl(ref) {
   useEffect(() => { let on = true; const now = files.url(ref); if (now) set(now); else files.load(ref)?.then((x) => on && x && set(x)); return () => (on = false); }, [ref?.aid, ref?.lid]);
   return u;
 }
-export function FileThumb({ f, onRemove, onOpen }) {
-  const url = useFileUrl(f);
-  const img = /^image\/(png|jpe?g|gif|webp|heic|svg\+xml)$/.test(f.type || '');
-  return <div class="thumb" data-tip={f.name}>
-    {img && url ? <img src={url} alt={f.name} loading="lazy" /> : <Icon name={/pdf/.test(f.type) ? 'doc' : 'docPlain'} size={30} style="color:var(--label3)" />}
-    <button class="sr" onClick={onOpen}>Open {f.name}</button>
-    {url && <a href={url} target="_blank" rel="noopener noreferrer" style="position:absolute;inset:0" aria-label={`Open ${f.name}`} />}
-    <span class="fn">{f.name}</span>
-    {onRemove && <button class="icon-btn glassy" style="position:absolute;top:4px;right:4px;width:24px;height:24px" aria-label={`Remove ${f.name}`} onClick={(e) => { e.preventDefault(); onRemove(); }}><Icon name="x" size={13} sw={2.4} /></button>}
+// ---------- files: tiles, and a quick look that opens in place ----------
+export const fileKind = (f) => {
+  const t = f?.type || '', n = (f?.name || '').toLowerCase();
+  if (/^image\//.test(t)) return 'img';
+  if (/pdf/.test(t) || n.endsWith('.pdf')) return 'pdf';
+  if (/word|msword/.test(t) || /\.docx?$/.test(n)) return 'doc';
+  if (/sheet|excel|csv/.test(t) || /\.(xlsx?|csv)$/.test(n)) return n.endsWith('.csv') ? 'csv' : 'xls';
+  return 'txt';
+};
+const FK = { pdf: ['PDF', 'var(--red)'], doc: ['DOC', 'var(--blue)'], xls: ['XLS', 'var(--green)'], csv: ['CSV', 'var(--green)'], txt: ['TXT', 'var(--gray)'] };
+export const fmtBytes = (b) => (!b ? '' : b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
+const cleanName = (n = '') => n.replace(/\s+(\.[a-z0-9]+)$/i, '$1');
+export const DocGlyph = ({ k, size }) => { const [lab, c] = FK[k] || FK.txt; return <span class="ft-doc" style={`--c:${c}${size ? `;--s:${size}px` : ''}`} aria-hidden="true">
+  <svg viewBox="0 0 40 50"><path class="pg" d="M7 1.5h18.5L38.5 14.5V43a5.5 5.5 0 0 1-5.5 5.5H7A5.5 5.5 0 0 1 1.5 43V7A5.5 5.5 0 0 1 7 1.5z" /><path class="fd" d="M25.5 1.5V10a4.5 4.5 0 0 0 4.5 4.5h8.5" /><rect class="ln" x="8" y="22" width="19" height="2.6" rx="1.3" /><rect class="ln" x="8" y="28.5" width="24" height="2.6" rx="1.3" /><rect class="ln" x="8" y="35" width="14" height="2.6" rx="1.3" /></svg><b>{lab}</b></span>; };
+export function FileThumb({ f, onRemove, onOpen, list }) {
+  const url = useFileUrl(f), k = fileKind(f);
+  const all = list || [f];
+  const open = onOpen || (() => quickLook(all, Math.max(0, all.indexOf(f))));
+  return <div class={`ft k-${k}`}>
+    <button type="button" class="ft-tile" onClick={open} aria-label={`Open ${f.name}`}>
+      {k === 'img' ? (url ? <img src={url} alt="" loading="lazy" decoding="async" draggable={false} /> : <span class="skel ft-skel" />) : <DocGlyph k={k} />}
+    </button>
+    <div class="ft-name" title={f.name}>{cleanName(f.name)}</div>
+    {f.size > 0 && <div class="ft-meta">{fmtBytes(f.size)}</div>}
+    {onRemove && <button type="button" class="ft-x" aria-label={`Remove ${f.name}`} onClick={(e) => { e.stopPropagation(); onRemove(); }}><Icon name="x" size={12} sw={2.8} /></button>}
   </div>;
 }
+function QLItem({ f }) {
+  const url = useFileUrl(f), k = fileKind(f);
+  if (k === 'img') return url ? <img class="ql-img" src={url} alt={f.name} draggable={false} /> : <span class="spinner" />;
+  if (k === 'pdf' && url && getLayout() !== 'phone') return <iframe class="ql-pdf" src={url + '#toolbar=0&navpanes=0&view=FitH'} title={f.name} />;
+  return <div class="ql-doc"><DocGlyph k={k} size={92} /><div class="head mt16">{cleanName(f.name)}</div><div class="muted sub mt8">{fmtBytes(f.size)}</div>
+    {url && <a class="btn filled mt24" href={url} target="_blank" rel="noopener noreferrer" download={k === 'pdf' ? undefined : f.name}><Icon name={k === 'pdf' ? 'doc' : 'download'} size={17} />{k === 'pdf' ? 'Open PDF' : 'Download'}</a>}</div>;
+}
+function QuickLook({ close, items, index = 0 }) {
+  const [i, setI] = useState(index), [out, setOut] = useState(false), ref = useRef(), sw = useRef(null);
+  const f = items[i], url = useFileUrl(f), n = items.length;
+  const go = (d) => setI((x) => (x + d + n) % n);
+  const done = () => { if (out) return; leaving(close); setOut(true); setTimeout(() => close(), 260); };
+  useEsc(done, ref);
+  useEffect(() => { const k = (e) => { if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [n]);
+  return <div ref={ref} class={`overlay ql ${out ? 'out' : ''}`} role="dialog" aria-modal="true" aria-label={f.name} onClick={(e) => { if (e.target === e.currentTarget || e.target.classList.contains('ql-stage')) done(); }}>
+    <div class="ql-bar">
+      <button type="button" class="icon-btn glassy" aria-label="Close" onClick={done}><Icon name="x" size={17} sw={2.4} /></button>
+      <div class="ql-t"><div class="ellip">{cleanName(f.name)}</div>{n > 1 && <div class="ql-c tnum">{i + 1} of {n}</div>}</div>
+      {url ? <a class="icon-btn glassy" href={url} download={f.name} aria-label="Download"><Icon name="download" size={17} sw={2.2} /></a> : <span style="width:44px" />}
+    </div>
+    <div class="ql-stage" key={i}
+      onPointerDown={(e) => { if (e.pointerType === 'touch') sw.current = { x: e.clientX, y: e.clientY }; }}
+      onPointerUp={(e) => { const s = sw.current; sw.current = null; if (!s || n < 2) return; const dx = e.clientX - s.x; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(e.clientY - s.y)) go(dx < 0 ? 1 : -1); }}>
+      <QLItem f={f} />
+    </div>
+    {n > 1 && <><button type="button" class="ql-nav l icon-btn glassy" aria-label="Previous" onClick={() => go(-1)}><Icon name="chevL" size={20} sw={2.4} /></button><button type="button" class="ql-nav r icon-btn glassy" aria-label="Next" onClick={() => go(1)}><Icon name="chevR" size={20} sw={2.4} /></button></>}
+  </div>;
+}
+export const quickLook = (items, index = 0) => present(QuickLook, { items, index });
 const ALLOWED = /^(image\/(png|jpe?g|gif|webp|heic|heif)|application\/pdf|text\/(plain|csv)|application\/(vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet)|msword|vnd\.ms-excel))$/;
 export async function uploadFiles(fileList) {
   const out = [];

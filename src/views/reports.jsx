@@ -119,7 +119,7 @@ export function ReportsRoot() {
       <div class="c1 muted" style="min-height:32px">{r.desc}</div>
       {p && <div class="row" style="justify-content:space-between;align-items:flex-end"><div><div class="c2 muted">{p.kpis[0][0]} · 90 days</div><div class="tnum" style="font:700 22px var(--font-d);letter-spacing:-.02em">{p.kpis[0][1]}</div></div>{p.chart?.data && <Spark values={p.chart.data.map((d) => d.v ?? d.income ?? d.created ?? 0)} c={r.c} />}</div>}
     </button>; })}</div>
-    <Section title="Scheduled reports" more={can('reports', 2) && <button class="link" onClick={() => editSchedule()}>New schedule</button>} footer={gmailReady() ? 'Sent from your Gmail when due.' : 'When Gmail is connected these send automatically. Until then they wait in your outbox.'}>
+    <Section title="Scheduled reports" footer={gmailReady() ? 'Sent from your Gmail when due.' : 'When Gmail is connected these send automatically. Until then they wait in your outbox.'}>
       {sch.length ? <div class="list">{sch.map((s) => { const r = REPORTS.find((x) => x.key === s.report); return <Row icon={r?.icon || 'chart'} ic={r?.c} title={s.name || r?.title} sub={`${s.frequency === 'weekly' ? 'Every week' : 'Every month'} · ${s.format?.toUpperCase()} · ${s.recipients || 'No recipients'}`} detail={s.active === false ? <Pill>Paused</Pill> : <span class="c1 muted">Next {fmtDay(s.nextRun)}</span>} chevron onClick={() => editSchedule(s.id)} />; })}</div> : <div class="card pad muted sub">Get any report emailed weekly or monthly.</div>}
     </Section>
   </Page>;

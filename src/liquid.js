@@ -464,14 +464,14 @@ export function menuMorph(menu, inner, src, fin, srcEl, o) {
     /* open and at rest it sits on whole pixels with no transform on its content, so text and icons are drawn sharp */
     if (!closing && !P.on && !Y.on && p > 0.999) {
       menu.style.width = Math.round(F.w) + 'px'; menu.style.height = Math.round(F.h) + 'px'; menu.style.transform = `translate(${Math.round(F.x)}px,${Math.round(F.y)}px)`;
-      menu.style.borderRadius = Math.min(F.h / 2, F.w / 2, F.r) + 'px'; menu.style.opacity = '1'; menu.style.setProperty('--mmp', '1'); inner.style.transform = 'none';
+      menu.style.borderRadius = Math.min(F.h / 2, F.w / 2, F.r) + 'px'; menu.style.opacity = '1'; menu.style.setProperty('--mmp', '1'); menu.style.setProperty('--mme', '1'); inner.style.transform = 'none';
       if (skin) skin.style.opacity = '0'; if (ghost) ghost.style.opacity = '0';
       return;
     }
     menu.style.width = w.toFixed(1) + 'px'; menu.style.height = h.toFixed(1) + 'px'; menu.style.transform = `translate(${L.toFixed(1)}px,${T.toFixed(1)}px)`;
     menu.style.borderRadius = Math.min(h / 2, w / 2, r0 + (F.r - r0) * clamp(q, 0, 1)).toFixed(1) + 'px';
     menu.style.opacity = shared ? '1' : clamp(p * 5, 0, 1).toFixed(3);
-    menu.style.setProperty('--mmp', clamp(p, 0, 1).toFixed(3));
+    menu.style.setProperty('--mmp', clamp(p, 0, 1).toFixed(3)); { const q = clamp(p, 0, 1); menu.style.setProperty('--mme', (1 - (1 - q) * (1 - q) * (1 - q)).toFixed(3)); }
     if (o.edge) inner.style.transform = `translate(${(F.x - L).toFixed(1)}px,${(F.y - T).toFixed(1)}px)`;
     else {
       /* the content rides inside the growing glass at the glass's own scale, pinned to the corner nearest the button,

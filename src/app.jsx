@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, useMemo, useLayoutEffect } from 'preact/ho
 import { S, boot, useStore, list, get, can, save, saveSettings, savePrefs, events, onError, resolveMember, labelOf } from './store.js';
 import { NAV, initNav, go, push, pop, onNav, stack, clearAnim, SPLIT, open, setLayoutRef } from './nav.js';
 import { Icon, APP_ICON , WORDMARK } from './icons.jsx';
+import { WelcomeArt } from './art.jsx';
 import { useLayout, Overlays, Toasts, toast, present, Sheet, Btn, Field, Input, Select, Avatar, openMenu, Search, Ico, Pill, Empty, confirmBox, TooltipLayer, leaving } from './ui.jsx';
 import { initLiquid, TabPhysics, Spring } from './liquid.js';
 import { match, hashPin, uid, fmtDay, money, sleep } from './util.js';
@@ -149,7 +150,7 @@ function Sidebar({ hidden, onToggle }) {
       </div>
     </nav>
     <div class="sb-foot">
-      <button class="sb-me" onClick={(e) => openMenu(e, meMenu())}><Avatar name={me?.name || st.me?.name || 'You'} c={me?.color} size={30} /><div class="grow" style="min-width:0;text-align:left"><div class="ellip" style="font-size:13px;font-weight:600">{me?.name || st.me?.name || 'You'}</div><div class="ellip c1 muted">{me?.role || (st.isOwner ? 'Owner' : 'Guest')}</div></div><Icon name="chevUD" size={14} style="color:var(--label3)" /></button>
+      <button class="sb-me" onClick={(e) => openMenu(e, meMenu())}><Avatar m={me} name={me?.name || st.me?.name || 'You'} size={30} /><div class="grow" style="min-width:0;text-align:left"><div class="ellip" style="font-size:13px;font-weight:600">{me?.name || st.me?.name || 'You'}</div><div class="ellip c1 muted">{me?.role || (st.isOwner ? 'Owner' : 'Guest')}</div></div><Icon name="chevUD" size={14} style="color:var(--label3)" /></button>
     </div>
   </aside>;
 }
@@ -200,14 +201,15 @@ function TabBar({ hidden }) {
 }
 
 // ---------- Search (Spotlight-style) ----------
-export function openPalette(q = '') {
+export function openPalette(q = '', fromEl) {
   // Phones only raise the keyboard for focus that happens inside the tap itself: focus a stand-in field now,
   // then hand focus to the real search field once the palette is on screen.
   if (matchMedia('(pointer:coarse)').matches) {
     const t = document.createElement('input'); t.setAttribute('aria-hidden', 'true'); t.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px';
     document.body.appendChild(t); t.focus(); setTimeout(() => t.remove(), 1200);
   }
-  return present(Palette, { q }, { sheet: false });
+  const r = fromEl?.getBoundingClientRect?.(), from = r && r.width ? { left: r.left, top: r.top, width: r.width, height: r.height, rad: parseFloat(getComputedStyle(fromEl).borderTopLeftRadius) || 12 } : null;
+  return present(Palette, { q, from }, { sheet: false });
 }
 // ⌘K is a switch: it opens search, and closes it if it is already open. It stays out of the way of a sheet or an alert.
 let paletteOff = null;
@@ -216,8 +218,18 @@ function togglePalette() {
   if (document.querySelector('.overlay')) return;
   openPalette();
 }
-function Palette({ close, q: q0 }) {
+function Palette({ close, q: q0, from }) {
   const [q, setQ] = useState(q0);
+  // opened from a search field on the page, the panel grows out of that field: it starts exactly over it, clipped to
+  // its shape, and opens out to full size; nothing inside is stretched
+  const pan = useRef();
+  useLayoutEffect(() => {
+    const el = pan.current; if (!el || !from || document.documentElement.classList.contains('rm') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const r = el.getBoundingClientRect(), dx = from.left - r.left, dy = from.top - r.top;
+    const clip0 = `inset(0px ${Math.max(0, r.width - from.width)}px ${Math.max(0, r.height - from.height)}px 0px round ${from.rad}px)`;
+    el.classList.add('from');
+    el.animate([{ transform: `translate(${dx}px,${dy}px)`, clipPath: clip0 }, { transform: 'none', clipPath: `inset(0px 0px 0px 0px round ${parseFloat(getComputedStyle(el).borderTopLeftRadius) || 20}px)` }], { duration: 460, easing: 'cubic-bezier(.32,.72,0,1)' });
+  }, []);
   const touch = matchMedia('(pointer:coarse)').matches;
   const [i, setI] = useState(touch ? -1 : 0);
   const [closing, setClosing] = useState(false);
@@ -255,7 +267,7 @@ function Palette({ close, q: q0 }) {
   let n = -1;
   return <div class={`overlay ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" aria-label="Search">
     <div class="backdrop" onClick={() => done()} />
-    <div class="palette glass-strong" onKeyDown={key}>
+    <div ref={pan} class="palette glass-strong" onKeyDown={key}>
       <div class="pal-in"><Icon name="search" size={22} style="color:var(--label2)" /><input ref={inp} autofocus value={q} placeholder={touch ? 'Search' : 'Search customers, jobs, invoices…'} enterKeyHint="search" autocomplete="off" autocorrect="off" spellcheck={false} onInput={(e) => setQ(e.currentTarget.value)} aria-label="Search" /><button class="btn plain sm" onClick={() => done()}>Cancel</button></div>
       <div class="pal-res">
         {res.map((g) => <><div class="pal-g">{g.group}</div>{g.arr.map((r) => { n++; const idx = n; return <button class={`pal-i ${idx === i ? 'on' : ''}`} onPointerMove={(e) => e.pointerType === 'mouse' && setI(idx)} onClick={() => done(r.run)}><Ico name={r.icon} soft /><div class="grow" style="min-width:0"><div class="ellip">{r.title}</div>{r.sub && <div class="c1 muted ellip">{r.sub}</div>}</div>{idx === i && <Icon name="arrowR" size={16} />}</button>; })}</>)}
@@ -287,19 +299,18 @@ function Welcome({ onDone }) {
     } catch (e) { setErr(e.message || 'Couldn’t finish setup'); setBusy(false); }
   };
   const features = [['people', 'var(--blue)', 'Every customer, site and asset', 'Contacts, multiple locations, service history and reminders in one place.'], ['ant', 'var(--orange)', 'Jobs, inspections and photos', 'Book inspections and treatments, assign your team, take photos and fill forms on site.'], ['receipt', 'var(--green)', 'Quotes, invoices and payments', 'Click to quote, click to invoice, card payments and automatic chasing.'], ['doc', 'var(--purple)', 'Reports in a tap', 'Inspection reports with photos for customers, and income, pipeline and team reports for you.']];
-  return <div class="lock" style="overflow-y:auto;justify-content:flex-start;padding:max(48px,env(safe-area-inset-top)) 24px 40px">
-    <div style="width:100%;max-width:520px;margin:auto" key={step}>
-      {step === 0 && <div class="col" style="align-items:center;gap:0">
-        <div class="splash-mark" style="width:96px;height:96px">{APP_ICON(96)}</div>
-        <h1 class="t-lt tc mt24 rise" style="font-size:40px">Welcome to {WORDMARK('lg')}</h1>
-        <p class="muted tc mt8 rise" style="animation-delay:80ms;font-size:17px">Jobs, inspections and reports for pest control.</p>
-        <div class="col gap20 mt24 stg" style="width:100%;margin-top:36px">{features.map(([ic, c, t, d]) => <div class="row gap16" style="align-items:flex-start"><Ico name={ic} c={c} size="lg" /><div><div class="head" style="font-size:16px">{t}</div><div class="muted sub mt8" style="margin-top:2px">{d}</div></div></div>)}</div>
-        <Btn kind="filled" size="lg" block class="mt24" onClick={() => setStep(1)} >Continue</Btn>
-        {S.mode === 'local' && <p class="c1 faint tc mt16" style="max-width:380px">Open PestX Flow inside Claude to sync your data across your phone, computer and team. Right now it saves on this device.</p>}
+  // Welcome: on a computer the artwork has its own panel beside the steps; on a phone it sits above them.
+  return <div class="lock welcome">
+    <div class="wel-art"><div class="wel-brand">{APP_ICON(34)}{WORDMARK()}</div><WelcomeArt /></div>
+    <div class="wel-main"><div class="wel-col" key={step}>
+      {step === 0 && <div class="col wel-0">
+        <h1 class="wel-h rise">Run every job<br />from one place.</h1>
+        <p class="wel-p rise" style="animation-delay:80ms">Bookings, inspections, photo reports and invoices for {WORDMARK()}.</p>
+        <Btn kind="filled" size="lg" block class="mt24 rise" onClick={() => setStep(1)}>Get started</Btn>
       </div>}
       {step === 1 && <div class="col gap16 rise">
-        <button class="back" style="align-self:flex-start;margin-left:-8px" onClick={() => setStep(0)}><Icon name="chevL" size={24} sw={2.1} />Back</button>
-        <div><h1 class="t1">Your business</h1><p class="muted mt8">This appears on quotes, invoices and emails. You can change it any time.</p></div>
+        <button class="back wel-back" onClick={() => setStep(0)}><Icon name="chevL" size={22} sw={2.2} />Back</button>
+        <div><h1 class="t1">Your business</h1><p class="muted mt8">Shown on quotes, invoices and emails.</p></div>
         <Field label="Business name" error={err}><Input value={v.name} onChange={(x) => { set('name')(x); setErr(''); }} autofocus placeholder="e.g. PestX" /></Field>
         <div class="form-grid">
           <Field label="Your name"><Input value={v.owner} onChange={set('owner')} autocomplete="name" /></Field>
@@ -311,7 +322,7 @@ function Welcome({ onDone }) {
         {err && err !== 'Add your business name' && <div class="ferr">{err}</div>}
         <Btn kind="filled" size="lg" block disabled={busy} onClick={() => finish()}>{busy ? 'Setting up…' : 'Start using PestX Flow'}</Btn>
       </div>}
-    </div>
+    </div></div>
   </div>;
 }
 
@@ -332,9 +343,10 @@ function LockScreen({ onUnlock }) {
     }
   };
   useEffect(() => { const k = (e) => { if (/^\d$/.test(e.key)) press(e.key); if (e.key === 'Backspace') setPin((x) => x.slice(0, -1)); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); });
-  return <div class="lock" role="dialog" aria-label="Locked">
-    <Icon name="lock" size={26} />
-    <div class="head" style="font-size:20px">{wait ? `Try again in ${wait}s` : 'Enter Passcode'}</div>
+  const m = S.member;
+  return <div class="lock lockscr" role="dialog" aria-label="Locked">
+    <i class="aglow lock-glow" />
+    <div class="lock-who rise">{m ? <Avatar m={m} size={72} /> : <span class="lock-ic">{APP_ICON(64)}</span>}<div class="head mt12" style="font-size:20px">{wait ? `Try again in ${wait}s` : m && !/^owner$/i.test(m.name || '') ? m.name : 'Welcome back'}</div><div class="muted sub">{wait ? 'Too many attempts' : 'Enter your passcode'}</div></div>
     <div class={`pin-dots ${shake ? 'shake' : ''}`} aria-live="polite" aria-label={`${pin.length} of 6 digits`}>{Array.from({ length: 6 }).map((_, i) => <i class={i < pin.length ? 'on' : ''} />)}</div>
     <div class="keypad mt16">{['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d, i) => <button class="key" onClick={() => press(d)}>{d}<small>{['', 'ABC', 'DEF', 'GHI', 'JKL', 'MNO', 'PQRS', 'TUV', 'WXYZ'][i]}</small></button>)}<span /><button class="key" onClick={() => press('0')}>0</button><button class="key ghost" aria-label="Delete" onClick={() => setPin(pin.slice(0, -1))}><Icon name="delKey" size={26} /></button></div>
   </div>;

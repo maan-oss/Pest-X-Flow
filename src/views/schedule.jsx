@@ -39,7 +39,8 @@ export function ScheduleRoot({ layout }) {
     {unscheduled > 0 && <button class="banner" style="--c:var(--blue);width:100%;text-align:left" onClick={() => import('../nav.js').then((n) => n.go('jobs'))}><Icon name="calendar" size={18} /><span class="grow">{unscheduled} job{unscheduled > 1 ? 's' : ''} waiting to be scheduled</span><Icon name="chevR" size={16} /></button>}
     <div key={view} class="fade-in">
       {view === 'week' && <TimeGrid days={Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(day), i))} jobs={jobs} colorBy={colorBy} onDay={(d) => { setDay(d); setView('day'); }} />}
-      {view === 'day' && (L === 'phone' ? <Agenda day={day} setDay={setDay} jobs={jobs} colorBy={colorBy} /> : <TimeGrid days={[day]} jobs={jobs} colorBy={colorBy} />)}
+      {view === 'day' && (L === 'phone' ? <Agenda day={day} setDay={setDay} jobs={jobs} colorBy={colorBy} />
+        : <div class="sch-day"><TimeGrid days={[day]} jobs={jobs} colorBy={colorBy} /><aside class="sch-side"><Agenda day={day} setDay={setDay} jobs={jobs} colorBy={colorBy} side /></aside></div>)}
       {view === 'month' && <Month day={day} jobs={jobs} colorBy={colorBy} onDay={(d) => { setDay(d); setView('day'); }} />}
     </div>
   </Page>;

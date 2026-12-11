@@ -388,19 +388,94 @@ export function TooltipLayer() {
 }
 
 // ---------- Address: street, suburb, state and postcode as separate boxes, saved as one full line ----------
+// Street suggestions as you type (OpenStreetMap data through Photon, kept to Australia and leaning towards Brisbane).
+// Choosing one fills the street, suburb, state and postcode; your own house number is kept if the map doesn't have it.
+const STATE_AB = { 'new south wales': 'NSW', victoria: 'VIC', queensland: 'QLD', 'south australia': 'SA', 'western australia': 'WA', tasmania: 'TAS', 'northern territory': 'NT', 'australian capital territory': 'ACT' };
+const addrCache = new Map();
+async function lookupAddr(q) {
+  const key = q.toLowerCase().trim(); if (addrCache.has(key)) return addrCache.get(key);
+  const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=7&lang=en&lat=-27.47&lon=153.02&bbox=112.9,-43.7,153.7,-10.6`);
+  if (!r.ok) throw new Error('lookup');
+  const j = await r.json(), seen = new Set(), out = [];
+  for (const f of j.features || []) {
+    const x = f.properties || {}; if (x.countrycode && x.countrycode !== 'AU') continue;
+    const street = x.street || (['street', 'house'].includes(x.type) || x.osm_key === 'highway' ? x.name : '');
+    if (!street) continue;
+    const suburb = x.locality || x.district || x.city || x.county || '', state = STATE_AB[(x.state || '').toLowerCase()] || '', postcode = (x.postcode || '').replace(/\D/g, '').slice(0, 4);
+    const v = { num: x.housenumber || '', street, suburb: suburb.replace(/ City$/, ''), state, postcode };
+    const id = [v.num, v.street, v.suburb, v.postcode].join('|').toLowerCase(); if (seen.has(id)) continue; seen.add(id); out.push(v);
+  }
+  addrCache.set(key, out); return out;
+}
+function AddrSuggest({ input, q, onPick }) {
+  const [items, setItems] = useState([]), [open, setOpen] = useState(false), [act, setAct] = useState(-1), [focus, setFocus] = useState(false);
+  const live = useRef({});
+  useEffect(() => {
+    const el = input.current; if (!el) return;
+    const fo = () => setFocus(true), bl = () => setTimeout(() => { setFocus(false); setOpen(false); }, 140);
+    const k = (e) => { const L = live.current; if (!L.open || !L.items.length) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); setAct((a) => Math.min(L.items.length - 1, a + 1)); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setAct((a) => Math.max(-1, a - 1)); }
+      else if (e.key === 'Enter' && L.act >= 0) { e.preventDefault(); onPick(L.items[L.act]); setOpen(false); }
+      else if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); } };
+    el.addEventListener('focus', fo); el.addEventListener('blur', bl); el.addEventListener('keydown', k);
+    return () => { el.removeEventListener('focus', fo); el.removeEventListener('blur', bl); el.removeEventListener('keydown', k); };
+  }, []);
+  useEffect(() => {
+    const t = (q || '').trim(); setAct(-1);
+    if (!focus || t.length < 4 || !/[a-z]{3}/i.test(t)) { setOpen(false); return; }
+    let on = true; const h = setTimeout(() => lookupAddr(t).then((r) => { if (on) { setItems(r); setOpen(r.length > 0); } }).catch(() => on && setOpen(false)), 220);
+    return () => { on = false; clearTimeout(h); };
+  }, [q, focus]);
+  live.current = { items, open, act };
+  const typedNum = ((q || '').match(/^\s*(\d+[a-z]?(?:\/\d+[a-z]?)?)\s/i) || [])[1] || '';
+  return <Floating anchor={input} open={open} onClose={() => setOpen(false)} matchWidth role="presentation" class="pop-list" trap={false} edge>
+    <div class="lb" role="listbox" aria-label="Address suggestions"><div class="lb-scroll">{items.map((x, i) => { const num = x.num || typedNum;
+      return <button type="button" role="option" tabIndex={-1} class={`lb-i addr-i ${i === act ? 'on' : ''}`} onPointerDown={(e) => e.preventDefault()} onPointerMove={() => setAct(i)} onClick={() => { onPick({ ...x, num }); setOpen(false); }}>
+        <Icon name="pin" size={17} /><span class="lb-t"><span class="ellip">{num ? num + ' ' : ''}{x.street}</span><span class="lb-s ellip">{[x.suburb, x.state, x.postcode].filter(Boolean).join(' ')}</span></span></button>; })}
+      <div class="addr-src">Map data © OpenStreetMap</div></div></div>
+  </Floating>;
+}
 export function AddressField({ value, onChange, disabled, autofocus }) {
   const [p, setP] = useState(() => { const x = parseAddr(value); return { ...x, state: x.state || 'QLD' }; });
+  const stRef = useRef();
   const last = useRef(value || '');
   useEffect(() => { if ((value || '') !== last.current) { last.current = value || ''; const x = parseAddr(value); setP({ ...x, state: x.state || 'QLD' }); } }, [value]);
   const set = (k) => (e) => { const n = { ...p, [k]: k === 'postcode' ? e.currentTarget.value.replace(/\D/g, '').slice(0, 4) : e.currentTarget.value }; setP(n); const j = joinAddr(n); last.current = j; onChange?.(j); };
   const miss = addrMissing(joinAddr(p));
   return <div class="addr-f">
-    <input class="input" value={p.street} onInput={set('street')} placeholder="Street address" autocomplete="address-line1" aria-label="Street address" maxLength={160} disabled={disabled} autofocus={autofocus} />
+    <input ref={stRef} class="input" value={p.street} onInput={set('street')} placeholder="Start typing a street address" autocomplete="off" aria-label="Street address" aria-autocomplete="list" maxLength={160} disabled={disabled} autofocus={autofocus} />
+    {!disabled && <AddrSuggest input={stRef} q={p.street} onPick={(x) => { const n = { ...p, street: `${x.num ? x.num + ' ' : ''}${x.street}`, suburb: x.suburb || p.suburb, state: x.state || p.state, postcode: x.postcode || p.postcode }; setP(n); const j = joinAddr(n); last.current = j; onChange?.(j); }} />}
     <div class="addr-r">
       <input class="input" value={p.suburb} onInput={set('suburb')} placeholder="Suburb" autocomplete="address-level2" aria-label="Suburb" maxLength={80} disabled={disabled} />
       <Select value={p.state} onChange={(x) => set('state')({ currentTarget: { value: x } })} options={AU_STATES} label="State" disabled={disabled} />
       <input class="input" value={p.postcode} onInput={set('postcode')} placeholder="Postcode" inputMode="numeric" autocomplete="postal-code" aria-label="Postcode" maxLength={4} disabled={disabled} />
     </div>
     {miss && <div class="fhint addr-miss">{miss} so directions, quotes and reports show the full address.</div>}
+  </div>;
+}
+
+// ---------- colour picker (no browser colour dialog): saturation/brightness field, hue strip, hex ----------
+const hex2rgb = (h) => { const m = /^#?([0-9a-f]{6})$/i.exec(h || ''); if (!m) return null; const n = parseInt(m[1], 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+const rgb2hex = (r, g, b) => '#' + [r, g, b].map((x) => Math.round(x).toString(16).padStart(2, '0')).join('');
+const rgb2hsv = ([r, g, b]) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0; if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [(h * 60 + 360) % 360, mx ? d / mx : 0, mx]; };
+const hsv2rgb = (h, s, v) => { const f = (n) => { const k = (n + h / 60) % 6; return (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))) * 255; }; return [f(5), f(3), f(1)]; };
+export function ColorPop({ value, onChange }) {
+  const [hsv, setHsv] = useState(() => rgb2hsv(hex2rgb(value) || [94, 92, 230]));
+  const [txt, setTxt] = useState((value || '#5e5ce6').toUpperCase());
+  const sv = useRef(), hue = useRef(), raf = useRef(0);
+  const emit = (n) => { setHsv(n); const hx = rgb2hex(...hsv2rgb(...n)); setTxt(hx.toUpperCase()); cancelAnimationFrame(raf.current); raf.current = requestAnimationFrame(() => onChange(hx)); };
+  const drag = (el, fn) => (e) => { e.preventDefault(); const r = el.current.getBoundingClientRect(); const mv = (ev) => fn(Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)), Math.max(0, Math.min(1, (ev.clientY - r.top) / r.height))); mv(e);
+    const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); }; addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up); };
+  const key = (ax) => (e) => { const st = e.shiftKey ? 0.1 : 0.02, d = { ArrowLeft: -st, ArrowRight: st, ArrowUp: st, ArrowDown: -st }[e.key]; if (d == null) return; e.preventDefault();
+    if (ax === 'h') emit([(hsv[0] + d * 360 + 360) % 360, hsv[1], hsv[2]]); else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') emit([hsv[0], Math.max(0, Math.min(1, hsv[1] + d)), hsv[2]]); else emit([hsv[0], hsv[1], Math.max(0, Math.min(1, hsv[2] + d))]); };
+  const pure = rgb2hex(...hsv2rgb(hsv[0], 1, 1)), cur = rgb2hex(...hsv2rgb(...hsv));
+  return <div class="cpk" style={`--hue:${pure};--cur:${cur}`}>
+    <div ref={sv} class="cpk-sv" role="slider" tabIndex={0} aria-label="Saturation and brightness" aria-valuetext={`${Math.round(hsv[1] * 100)}% saturation, ${Math.round(hsv[2] * 100)}% brightness`} onPointerDown={drag(sv, (x, y) => emit([hsv[0], x, 1 - y]))} onKeyDown={key('sv')}>
+      <span class="cpk-knob" style={`left:${hsv[1] * 100}%;top:${(1 - hsv[2]) * 100}%`} /></div>
+    <div ref={hue} class="cpk-hue" role="slider" tabIndex={0} aria-label="Hue" aria-valuemin={0} aria-valuemax={360} aria-valuenow={Math.round(hsv[0])} onPointerDown={drag(hue, (x) => emit([x * 359.9, hsv[1], hsv[2]]))} onKeyDown={key('h')}>
+      <span class="cpk-knob" style={`left:${(hsv[0] / 360) * 100}%`} /></div>
+    <div class="cpk-row"><span class="cpk-prev" /><input class="input tnum cpk-hex" value={txt} maxLength={7} aria-label="Hex colour" spellcheck={false}
+      onInput={(e) => { const v = e.currentTarget.value.toUpperCase(); setTxt(v); const rgb = hex2rgb(v.startsWith('#') ? v : '#' + v); if (rgb) { setHsv(rgb2hsv(rgb)); onChange(rgb2hex(...rgb)); } }} /></div>
   </div>;
 }

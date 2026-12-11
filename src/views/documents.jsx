@@ -23,7 +23,7 @@ export function DocumentsRoot() {
   const f = get('folders', folder);
   return <Page title={f ? f.name : 'Documents'} subtitle={`${plural(docs.length, 'document')}`} actions={<>{can('documents', 3) && <MenuButton items={() => [{ label: 'New folder', icon: 'folder', onClick: () => editFolder() }, f && { label: 'Edit folder', icon: 'pencil', onClick: () => editFolder(f.id) }]} />}{can('documents', 2) && <IconBtn icon="plus" label="New document" onClick={() => editDoc(null, { folderId: folder || folders[0]?.id })} />}</>}>
     <div class="grid g4 stg">{Object.entries(counts).map(([k, n]) => <button class="card stat" style={stat === k ? `box-shadow:0 0 0 2px ${SC[k]}` : ''} onClick={() => setStat(stat === k ? '' : k)}><div class="sl"><span class="dot" style={`--c:${SC[k]}`} />{k}</div><div class="sv">{n}</div></button>)}</div>
-    <Section title="Folders" more={can('documents', 3) && <button class="link" onClick={() => editFolder()}>New folder</button>}>
+    <Section title="Folders">
       <div class="chips scroll"><button class={`chip ${!folder ? 'on' : ''}`} onClick={() => setFolder('')}><Icon name="stack" size={15} />All</button>{folders.map((x) => <button class={`chip ${folder === x.id ? 'on' : ''}`} style={folder === x.id ? `background:${x.color}` : ''} onClick={() => setFolder(folder === x.id ? '' : x.id)}><Icon name={x.icon || 'folder'} size={15} />{x.name}<span style="opacity:.6">{docs.filter((d) => d.folderId === x.id).length}</span>{x.access === 'admin' && <Icon name="lock" size={12} />}</button>)}</div>
     </Section>
     <div class="toolbar mt16"><Search value={q} onChange={setQ} placeholder="Search documents" /></div>

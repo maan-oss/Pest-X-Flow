@@ -1,5 +1,5 @@
 import { h, Fragment } from 'preact';
-import { useState, useMemo } from 'preact/hooks';
+import { useState, useMemo, useRef } from 'preact/hooks';
 import { S, useStore, list, get, save, remove, restore, can, MODULES, LEVELS, resolveMember, savePrefs } from '../store.js';
 import { open, push, select } from '../nav.js';
 import { Icon } from '../icons.jsx';
@@ -33,7 +33,7 @@ export function TeamRoot({ sel, layout }) {
     </div>}
     <div class="toolbar"><Search value={q} onChange={setQ} placeholder="Search team" /></div>
     <div class="mb16"><Segmented options={[{ value: 'active', label: 'Active' }, { value: 'inactive', label: 'Inactive' }, { value: 'all', label: 'All' }]} value={seg} onChange={setSeg} /></div>
-    {rows.length ? <div key={seg} class={`list ${split ? 'plain' : ''}`}>{rows.map((m) => { const w = worst(m); return <Row sel={m.id === selId} avatar={<Avatar name={m.name} c={m.color} size={36} />} title={m.name} sub={`${m.role}${get('groups', m.groupId) ? ' · ' + get('groups', m.groupId).name : ''}`} detail={w && <span class="dot" style={`--c:${w}`} title="Licence or training needs attention" />} chevron={!split} onClick={() => (split ? select('member', { id: m.id }) : push('member', { id: m.id }))} swipeLeft={m.phone ? [{ label: 'Call', icon: 'phone', c: 'var(--green)', onClick: () => startCall({ to: m.phone, name: m.name }) }] : null} />; })}</div> : <Empty icon="people" title="No team members" />}
+    {rows.length ? <div key={seg} class={`list ${split ? 'plain' : ''}`}>{rows.map((m) => { const w = worst(m); return <Row sel={m.id === selId} avatar={<Avatar m={m} size={36} />} title={m.name} sub={`${m.role}${get('groups', m.groupId) ? ' · ' + get('groups', m.groupId).name : ''}`} detail={w && <span class="dot" style={`--c:${w}`} title="Licence or training needs attention" />} chevron={!split} onClick={() => (split ? select('member', { id: m.id }) : push('member', { id: m.id }))} swipeLeft={m.phone ? [{ label: 'Call', icon: 'phone', c: 'var(--green)', onClick: () => startCall({ to: m.phone, name: m.name }) }] : null} />; })}</div> : <Empty icon="people" title="No team members" />}
     {can('team', 2) && <Section title="Groups & permissions" footer="Groups set what each person can see and change. Owners always have full access.">
       <div class="list">{list('groups').map((g) => <Row icon="shield" ic={g.color} title={g.name} sub={`${plural(team.filter((m) => m.groupId === g.id).length, 'member')} · ${plural(MODULES.filter((x) => (g.perms?.[x.key] || 0) > 0).length, 'area')}`} chevron onClick={() => editGroup(g.id)} />)}<Row icon="plus" ic="var(--accent)" soft title={<span style="color:var(--accent-ink)">New group</span>} onClick={() => editGroup()} /></div>
     </Section>}
@@ -49,7 +49,7 @@ function TeamOverview({ load }) {
   return <Page title="Overview" noLT>
     <div class="t1 mb16" style="margin-top:8px">Team overview</div>
     <div class="grid g2"><div class="card pad"><div class="head mb16">Jobs this week</div><BarChart data={load} height={190} /></div>
-      <div class="card"><div class="card-h"><h3>Expiring soon</h3></div>{alerts.length ? alerts.slice(0, 8).map(({ m, q }) => { const [l, c] = qState(q); return <Row avatar={<Avatar name={m.name} c={m.color} size={28} />} title={q.name || q.course} sub={m.name} detail={<Pill c={c}>{l}</Pill>} onClick={() => open('team', m.id)} />; }) : <div class="lr muted sub">Everything’s current.</div>}</div></div>
+      <div class="card"><div class="card-h"><h3>Expiring soon</h3></div>{alerts.length ? alerts.slice(0, 8).map(({ m, q }) => { const [l, c] = qState(q); return <Row avatar={<Avatar m={m} size={28} />} title={q.name || q.course} sub={m.name} detail={<Pill c={c}>{l}</Pill>} onClick={() => open('team', m.id)} />; }) : <div class="lr muted sub">Everything’s current.</div>}</div></div>
   </Page>;
 }
 
@@ -71,7 +71,7 @@ export function MemberDetail({ id, back, backLabel, embedded }) {
   const prefs = S.prefs.alertPrefs || { jobs: true, tasks: true, expiry: true, payments: true };
   const addQual = (kind) => present(QualSheet, { m, kind });
   return <Page title={m.name} back={embedded ? null : back} backLabel={backLabel} noLT actions={<>{admin && <Btn kind="plain" onClick={() => editMember(id)}>Edit</Btn>}</>}>
-    <div class="hero rise"><Avatar name={m.name} c={m.color} size={72} /><div class="grow" style="min-width:0"><h1 class="ellip">{m.name}</h1><div class="row wrap mt8" style="gap:6px"><Pill c={m.color} lg>{m.role}</Pill>{g && <Pill lg>{g.name}</Pill>}{m.active === false && <Pill c="var(--red)" lg>Inactive</Pill>}{isMe && <Pill c="var(--blue)" lg>You</Pill>}</div></div></div>
+    <div class="hero rise"><Avatar m={m} size={72} /><div class="grow" style="min-width:0"><h1 class="ellip">{m.name}</h1><div class="row wrap mt8" style="gap:6px"><Pill c={m.color} lg>{m.role}</Pill>{g && <Pill lg>{g.name}</Pill>}{m.active === false && <Pill c="var(--red)" lg>Inactive</Pill>}{isMe && <Pill c="var(--blue)" lg>You</Pill>}</div></div></div>
     <div class="hero-actions rise" style="animation-delay:60ms"><button class="qa" disabled={!m.phone} onClick={() => startCall({ to: m.phone, name: m.name })}><Icon name="phone" size={22} />Call</button><button class="qa" disabled={!m.phone} onClick={() => composeSMS({ to: m.phone })}><Icon name="message" size={22} />Message</button><button class="qa" disabled={!m.email} onClick={() => composeEmail({ to: m.email })}><Icon name="mail" size={22} />Email</button><button class="qa" onClick={() => setTab('jobs')}><Icon name="wrench" size={22} />Jobs</button></div>
     <div class="grid g3 mt16 stg"><div class="card stat"><div class="sl">Upcoming</div><div class="sv"><Ticker value={upcoming.length} /></div><div class="sd">Jobs</div></div><div class="card stat"><div class="sl">Completed</div><div class="sv"><Ticker value={done30} /></div><div class="sd">Last 30 days</div></div><div class="card stat"><div class="sl">Hours</div><div class="sv"><Ticker value={hours} format={(v) => v.toFixed(1)} /></div><div class="sd">This month</div></div></div>
     <div class="seg-scroll mt16"><Segmented options={[{ value: 'profile', label: 'Profile' }, { value: 'quals', label: 'Licences & training' }, { value: 'jobs', label: 'Jobs' }, { value: 'docs', label: 'Documents' }, { value: 'alerts', label: 'Alerts' }, { value: 'notes', label: 'Notes' }]} value={tab} onChange={setTab} /></div>
@@ -90,10 +90,10 @@ export function MemberDetail({ id, back, backLabel, embedded }) {
       {tab === 'jobs' && <><Section title="Upcoming">{upcoming.length ? <div class="list">{upcoming.slice(0, 15).map((j) => <Row icon={jobType(j.type).icon} ic={jobType(j.type).color} title={j.title} sub={`${fmtDay(j.start)} ${fmtTime(j.start)} · ${get('customers', j.customerId)?.name || ''}`} detail={<JobPill s={j.status} />} chevron onClick={() => open('jobs', j.id)} />)}</div> : <div class="card pad muted sub">No upcoming jobs.</div>}</Section>
         <Section title="Recent">{jobs.filter((j) => !upcoming.includes(j)).slice(0, 20).map((j) => <Row icon={jobType(j.type).icon} ic={jobType(j.type).color} title={j.title} sub={`${fmt(j.start || j.createdAt)} · ${j.number}`} detail={<JobPill s={j.status} />} chevron onClick={() => open('jobs', j.id)} />)}</Section></>}
       {tab === 'docs' && <Section title="Documents">{docs.length > 0 && <div class="list mb16">{docs.map((d) => <Row icon="doc" ic="var(--teal)" soft title={d.name} sub={d.expiresAt ? `Expires ${fmt(d.expiresAt)}` : ''} chevron onClick={() => editDoc(d.id)} />)}</div>}{can('documents', 2) && <Drop label="Upload licence copies, certificates or contracts" onFiles={async (fl) => { const up = await uploadFiles(fl); for (const f of up) save('documents', { name: `${m.name} — ${f.name.replace(/\.[^.]+$/, '')}`, file: f, memberId: id, folderId: 'fd-lic', history: [{ at: new Date().toISOString(), by: S.member?.id, action: 'Uploaded' }] }); if (up.length) toast('Uploaded'); }} />}</Section>}
-      {tab === 'alerts' && (isMe ? <Section title="My app alerts" footer="Choose what shows in your Alerts list and badge. Each person sets their own.">
+      {tab === 'alerts' && (isMe ? <Section title="My app alerts" footer="Each person sets their own.">
         <div class="list">{[['jobs', 'Jobs assigned and starting today'], ['tasks', 'Tasks due and overdue'], ['expiry', 'Licence, training and document expiry'], ['payments', 'Overdue invoices and payments']].map(([k, l]) => <div class="fr"><label class="grow">{l}</label><Toggle on={prefs[k] !== false} onChange={(v) => savePrefs({ alertPrefs: { ...prefs, [k]: v } })} label={l} /></div>)}</div>
       </Section> : <Section title="App alerts"><div class="card pad muted sub">{m.name.split(' ')[0]} chooses their own alerts when they sign in. They’re alerted about jobs assigned to them, their tasks and their licence expiry dates.</div></Section>)}
-      {tab === 'notes' && <Section title="Private notes" footer="Visible to managers with Team access.">{can('team', 2) && S.dbAdmin ? <div class="card pad"><TextArea rows={6} value={m.notes || ''} placeholder="Reviews, reminders, toolbox talks…" onChange={(x) => save('team', { id, notes: x }, { silent: true, debounce: 800 })} label="Private notes" /></div> : <div class="card pad muted sub">Only managers can see notes.</div>}<div class="card pad mt16"><Timeline ids={[id]} empty="No changes recorded." /></div></Section>}
+      {tab === 'notes' && <Section title="Private notes">{can('team', 2) && S.dbAdmin ? <div class="card pad"><TextArea rows={6} value={m.notes || ''} placeholder="Reviews, reminders, toolbox talks…" onChange={(x) => save('team', { id, notes: x }, { silent: true, debounce: 800 })} label="Private notes" /></div> : <div class="card pad muted sub">Only managers can see notes.</div>}<div class="card pad mt16"><Timeline ids={[id]} empty="No changes recorded." /></div></Section>}
     </div>
   </Page>;
 }
@@ -110,14 +110,26 @@ function QualSheet({ close, m, kind, q }) {
   </Sheet>;
 }
 export const editMember = (id) => present(MemberSheet, { id });
+// a profile photo is cropped to a centred square and scaled to 400px, so it is small and never stretched
+async function squareImage(file) {
+  try {
+    const bmp = await createImageBitmap(file), s = Math.min(bmp.width, bmp.height), c = document.createElement('canvas'); c.width = c.height = Math.min(400, s);
+    c.getContext('2d').drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, c.width, c.height);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.88)); return new File([blob], 'profile.jpg', { type: 'image/jpeg' });
+  } catch { return file; }
+}
 function MemberSheet({ close, id }) {
   const prev = get('team', id);
+  const photoIn = useRef();
   const f = useForm(prev ? { ...prev } : { role: 'Technician', groupId: 'g-field', color: 'var(--blue)', active: true, quals: [], training: [], startedAt: new Date().toISOString() });
   const { v, set, err } = f;
   const done = () => { try { if (v.role === 'Owner' && prev?.role !== 'Owner' && !S.isOwner && S.member?.role !== 'Owner') throw new Error('Only an owner can add another owner'); const r = save('team', v); resolveMember(); toast(prev ? 'Saved' : `${r.name} added`, { icon: 'personPlus' }); return r; } catch (e) { f.fail(e); } };
   return <Sheet close={close} title={prev ? 'Edit Team Member' : 'New Team Member'} done={done} doneLabel="Save" footer={prev && prev.role !== 'Owner' && <Btn kind="danger" icon="trash" onClick={async () => { if (await confirmBox({ title: `Remove ${prev.name}?`, message: 'They lose access. Their history stays.', ok: 'Remove', destructive: true })) { save('team', { id, active: false }); close(); } }}>Deactivate</Btn>}>
+    <div class="mem-head"><button type="button" class="mem-av" aria-label={v.photo ? 'Change photo' : 'Add photo'} onClick={() => photoIn.current.click()}><Avatar name={v.name} c={v.color} photo={v.photo} size={84} /><span class="mem-cam"><Icon name="camera" size={14} sw={2.3} /></span></button>
+      <div class="mem-acts"><button type="button" class="link" onClick={() => photoIn.current.click()}>{v.photo ? 'Change photo' : 'Add photo'}</button>{v.photo && <button type="button" class="link" style="color:var(--red)" onClick={() => set('photo')(null)}>Remove</button>}</div>
+      <input ref={photoIn} type="file" accept="image/*" hidden onChange={async (e) => { const fl = e.currentTarget.files; e.currentTarget.value = ''; if (!fl?.length) return; const [r] = await uploadFiles([await squareImage(fl[0])]); if (r) set('photo')(r); }} /></div>
     <div class="form-grid">
-      <Field label="Name" error={err.name} class="span2"><Input value={v.name} onChange={set('name')} autofocus /></Field>
+      <Field label="Name" error={err.name} class="span2"><Input value={v.name} onChange={set('name')} autofocus={!prev} /></Field>
       <Field label="Email" error={err.email} hint="They’ll sign in with this email"><Input type="email" value={v.email} onChange={set('email')} /></Field>
       <Field label="Phone"><Input type="tel" value={v.phone} onChange={set('phone')} /></Field>
       <Field label="Role"><Select value={v.role} onChange={set('role')} options={ROLES} /></Field>
@@ -125,7 +137,7 @@ function MemberSheet({ close, id }) {
       <Field label="Hourly cost" hint="For job profit"><Input type="number" min="0" value={v.hourlyCost} onChange={set('hourlyCost')} /></Field>
       <Field label="Start date"><Input type="date" value={v.startedAt ? isoDay(v.startedAt) : ''} onChange={(x) => set('startedAt')(x ? new Date(x).toISOString() : null)} /></Field>
       <Field label="Colour" class="span2"><Swatches value={v.color} onChange={set('color')} /></Field>
-      <div class="span2 row" style="justify-content:space-between"><span class="sub">Active</span><Toggle on={v.active !== false} onChange={set('active')} /></div>
+      <div class="span2 row" style="justify-content:space-between"><span class="sub">Active</span><Toggle on={v.active !== false} onChange={set('active')} label="Active" /></div>
     </div>
     {!prev && S.mode === 'cloud' && <div class="banner mt16" style="--c:var(--blue)"><Icon name="info" size={18} />After saving, share PestX Flow with their email from the Share button in Claude so they can sign in.</div>}
   </Sheet>;

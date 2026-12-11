@@ -1,8 +1,9 @@
 // Development-only hooks used by the automated UI tests (stripped from production builds).
 import { go, push, open, NAV } from './nav.js';
-import { list, S } from './store.js';
+import { list, S, files, save, get } from './store.js';
+import { financialPdf, jobReportPdf } from './files.js';
 export function install(app = {}) {
-  window.__dbg = {
+  window.__dbg = { files, save, get, financialPdf, jobReportPdf,
     go, push, open, NAV, S, ids: (c) => list(c).map((r) => r.id), prefs: (p) => import('./store.js').then((x) => x.savePrefs(p)), setBiz: (b, t) => import('./store.js').then((x) => x.saveSettings({ business: { ...S.settings.business, ...b }, terms: { ...S.settings.terms, ...(t || {}) } })),
     async sheet(name, arg) {
       const m = {

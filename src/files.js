@@ -44,10 +44,29 @@ export function markPNG() {
 }
 // the PDF's built-in fonts carry Latin-1 only: spell out the few symbols technicians actually type
 const pdfSafe = (t) => String(t ?? '').replace(/MΩ/g, ' MOhm').replace(/kΩ/g, ' kOhm').replace(/Ω/g, ' Ohm').replace(/≥/g, '>=').replace(/≤/g, '<=').replace(/→/g, '->').replace(/[✓✔]/g, '').replace(/[“”]/g, '"').replace(/[‘’]/g, "'").replace(/−/g, '-').replace(/[^\S\n] {2,}/g, '  ');
+// The business's own mark: its uploaded logo, or a tile in its brand colour carrying its initials (PestX gets its X).
+export const BRAND_DEFAULT = '#0A84FF';
+const brandCache = new Map();
+export function brandMark(b = biz()) {
+  if (b.logo && /^data:image\//.test(b.logo)) return b.logo;
+  const col = /^#[0-9a-f]{6}$/i.test(b.brand || '') ? b.brand : BRAND_DEFAULT, name = (b.name || '').trim(), key = col + '|' + name;
+  if (brandCache.has(key)) return brandCache.get(key);
+  let out = null;
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 192; const g = c.getContext('2d'); g.scale(3, 3);
+    const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+    const gr = g.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, col); gr.addColorStop(1, col); rr(0, 0, 64, 64, 15); g.fillStyle = gr; g.fill();
+    g.fillStyle = 'rgba(255,255,255,.14)'; rr(0, 0, 64, 32, 15); g.fill(); g.fillRect(0, 16, 64, 16);
+    if (/^pest\s*-?\s*x\b/i.test(name)) { g.strokeStyle = '#fff'; g.lineCap = 'round'; g.lineWidth = 8; g.beginPath(); g.moveTo(20, 20); g.lineTo(44, 44); g.moveTo(44, 20); g.lineTo(20, 44); g.stroke(); }
+    else { const ini = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || 'B'; g.fillStyle = '#fff'; g.font = `700 ${ini.length > 1 ? 24 : 30}px -apple-system, "Helvetica Neue", Arial`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ini, 32, 34); }
+    out = c.toDataURL('image/png');
+  } catch {}
+  brandCache.set(key, out); return out;
+}
 function header(doc, title, number, W, M) {
-  const b = biz();
-  const mk = markPNG(); if (mk) doc.addImage(mk, 'PNG', M, M, 26, 26); else { doc.setFillColor(0, 113, 227); doc.roundedRect(M, M, 26, 26, 6, 6, 'F'); }
-  doc.setTextColor(...INK); doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(b.name || 'Your business', M + 36, M + 12);
+  const b = biz(); let lx = M + 36;
+  const mk = brandMark(b); if (mk) { const p = doc.getImageProperties(mk), r = p.width / p.height, hh = 26, ww = Math.min(110, hh * r); doc.addImage(mk, mk.startsWith('data:image/png') ? 'PNG' : 'JPEG', M, M + (26 - ww / r) / 2, ww, ww / r); lx = M + ww + 10; } else { doc.setFillColor(0, 113, 227); doc.roundedRect(M, M, 26, 26, 6, 6, 'F'); }
+  doc.setTextColor(...INK); doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.text(b.name || 'Your business', lx, M + 12);
   // the title is sized to the room left beside the business details, so the two never run into each other
   const bl = [b.address, [b.phone, b.email, b.website].filter(Boolean).join('  ·  '), [b.abn && `ABN ${b.abn}`, b.licence && `Licence ${b.licence}`].filter(Boolean).join('  ·  ')].filter(Boolean).map(pdfSafe);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); const bizW = Math.max(doc.getTextWidth(pdfSafe(b.name || 'Your business')) * 1.9, ...bl.map((l) => doc.getTextWidth(l))) + 36;
@@ -56,7 +75,7 @@ function header(doc, title, number, W, M) {
   if (number) { doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(...MUTED); doc.text(pdfSafe(number), W - M, M + 30, { align: 'right' }); }
   // the business in full, one fact per line: address, how to reach it, registration
   doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...MUTED);
-  [b.address, [b.phone, b.email, b.website].filter(Boolean).join('  ·  '), [b.abn && `ABN ${b.abn}`, b.licence && `Licence ${b.licence}`].filter(Boolean).join('  ·  ')].filter(Boolean).forEach((l, i) => doc.text(pdfSafe(l), M + 36, M + 24 + i * 11));
+  [b.address, [b.phone, b.email, b.website].filter(Boolean).join('  ·  '), [b.abn && `ABN ${b.abn}`, b.licence && `Licence ${b.licence}`].filter(Boolean).join('  ·  ')].filter(Boolean).forEach((l, i) => doc.text(pdfSafe(l), lx, M + 24 + i * 11));
   doc.setDrawColor(...LINE); doc.setLineWidth(0.6); doc.line(M, M + 60, W - M, M + 60);
   return M + 84;
 }

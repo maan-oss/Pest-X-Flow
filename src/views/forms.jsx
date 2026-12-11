@@ -24,7 +24,7 @@ export function FormsRoot() {
       <div class="card stat"><div class="sl" style="color:var(--red)"><Icon name="warn" size={16} />With a fail</div><div class="sv"><Ticker value={fails.length} /></div><div class="sd">{subs.length ? Math.round((fails.length / subs.length) * 100) : 0}% of all records</div></div>
       <div class="card stat hide-phone"><div class="sl"><Icon name="stack" size={16} />Form templates</div><div class="sv">{tpls.length}</div></div>
     </div>
-    <Section title="Templates" more={can('forms', 3) && <button class="link" onClick={() => newTemplate()}>New template</button>}>
+    <Section title="Templates">
       <div class="grid g-auto stg">{tpls.map((t) => { const n = subs.filter((s) => s.templateId === t.id).length; return <div class="card pad col gap12" style="justify-content:space-between">
         <div class="row gap12"><Ico name={t.icon || 'form'} c={t.color} size="lg" /><div class="grow" style="min-width:0"><div class="head clamp2" style="font-size:16px">{t.name}</div><div class="c1 muted">{t.category || 'Form'} · {t.fields.filter((f) => f.type !== 'heading').length} fields · {n} completed</div></div></div>
         <div class="row">{can('forms', 2) && <Btn kind="filled" size="sm" icon="pencil" onClick={() => fillForm(t.id)}>Fill in</Btn>}{can('forms', 3) && <Btn kind="gray" size="sm" onClick={() => push('formBuilder', { id: t.id, title: 'Forms' })}>Edit</Btn>}</div>

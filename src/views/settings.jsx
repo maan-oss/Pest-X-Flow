@@ -4,10 +4,10 @@ import { readSheet } from 'read-excel-file/universal';
 import { S, useStore, list, get, save, saveSettings, savePrefs, can, COLS, trashed, restore, purge, events, whenSaved, NOUN, labelOf, logEvent, files } from '../store.js';
 import { push, go } from '../nav.js';
 import { Icon, ICON_CHOICES, APP_ICON } from '../icons.jsx';
-import { Page, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, NumInput, Slider, Segmented, Row, Pill, Empty, Ico, Section, FRow, Toggle, present, toast, toastError, confirmBox, Swatches, IconGrid, Drop, openMenu, MenuButton } from '../ui.jsx';
-import { AddressField } from '../controls.jsx';
+import { Page, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, NumInput, Slider, Segmented, Row, Pill, Empty, Ico, Section, FRow, Toggle, present, toast, toastError, confirmBox, Swatches, IconGrid, Drop, openMenu, MenuButton, fmtPhoneAU } from '../ui.jsx';
+import { AddressField, Floating, ColorPop } from '../controls.jsx';
 import { fmt, rel, uid, hashPin, isEmail, safeUrl, isoDay, sanitize, parseCSV, round2, addMonths, by, match } from '../util.js';
-import { saveFile, xlsxBlob } from '../files.js';
+import { saveFile, xlsxBlob, brandMark, BRAND_DEFAULT } from '../files.js';
 import { gmailReady } from '../comms.jsx';
 import { runEngine, nextDueOf } from '../automation.js';
 import { DEFAULT_SETTINGS } from '../defaults.js';
@@ -31,19 +31,51 @@ export function PreferencesRoot() {
   return <Page title="Settings" narrow>
     <button class="card pad row gap16 rise" style="width:100%;text-align:left" onClick={() => admin() && push('prefBusiness')}>{APP_ICON(56)}<div class="grow" style="min-width:0"><div class="t3 ellip">{b.name || 'Your business'}</div><div class="sub muted ellip">{[b.abn && `ABN ${b.abn}`, b.licence && `Licence ${b.licence}`].filter(Boolean).join(' · ') || 'Add your ABN and licence'}</div><div class="c1 muted mt8" style="margin-top:4px">{S.mode === 'cloud' ? 'Synced with your team in Claude' : S.ephemeral ? 'Not saved — storage unavailable' : 'Saved on this device'}</div></div><Icon name="chevR" size={16} style="color:var(--label3)" /></button>
     {items.map(([t, rows]) => { const r = rows.filter((x) => !x.mod || can(x.mod)); return r.length > 0 && <Section title={t}><div class="list">{r.map((x) => <Row icon={x.icon} ic={x.c} title={x.label} detail={x.detail} chevron onClick={() => push(x.v)} />)}</div></Section>; })}
-    <p class="c1 faint tc mt24">PestX Flow · built to Apple’s Human Interface Guidelines · {S.mode === 'cloud' ? 'Cloud sync' : 'Local mode'}</p>
+
   </Page>;
 }
-const Sub = ({ title, back, backLabel = 'Settings', children, actions }) => <Page title={title} back={back} backLabel={backLabel} narrow actions={actions}>{children}</Page>;
-const TF = ({ label, value, onChange, type = 'text', placeholder, disabled }) => <FRow label={label}><input class="fin" type={type === 'number' ? 'text' : type} inputMode={type === 'number' ? 'decimal' : type === 'tel' ? 'tel' : type === 'email' ? 'email' : undefined} value={value ?? ''} placeholder={placeholder} disabled={disabled ?? !admin()} maxLength={300} aria-label={typeof label === 'string' ? label : undefined} onChange={(e) => { const v = e.currentTarget.value; if (type === 'number') { const n = Number(v.replace(/[^\d.]/g, '')); if (Number.isFinite(n)) onChange(n); } else onChange(v); }} /></FRow>;
+const Sub = ({ title, back, backLabel = 'Settings', children, actions }) => <Page title={title} back={back} backLabel={backLabel} narrow actions={actions} class="set-sub">{children}</Page>;
+const TF = ({ label, value, onChange, type = 'text', placeholder = 'Add', disabled }) => <FRow label={label}><input class="fin" type={type === 'number' ? 'text' : type} inputMode={type === 'number' ? 'decimal' : type === 'tel' ? 'tel' : type === 'email' ? 'email' : undefined} value={value ?? ''} placeholder={placeholder} disabled={disabled ?? !admin()} maxLength={300} aria-label={typeof label === 'string' ? label : undefined} onChange={(e) => { const v = e.currentTarget.value; if (type === 'number') { const n = Number(v.replace(/[^\d.]/g, '')); if (Number.isFinite(n)) onChange(n); } else onChange(type === 'tel' ? fmtPhoneAU(v) : v); }} /></FRow>;
 
+// Brand: the logo and colour that go on every quote, invoice and report, with a live preview of the document header.
+const BRANDS = ['#0A84FF', '#5E5CE6', '#30B0C7', '#34C759', '#FF9500', '#FF3B30', '#AF52DE', '#1D1D1F'];
+async function logoData(file) {
+  const bmp = await createImageBitmap(file), k = Math.min(1, 360 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return c.toDataURL('image/png');
+}
+function BrandCard({ b, set }) {
+  const inp = useRef(), pick = useRef(), [open, setOpen] = useState(false), [over, setOver] = useState(false);
+  const col = /^#[0-9a-f]{6}$/i.test(b.brand || '') ? b.brand : BRAND_DEFAULT, custom = !BRANDS.includes(col.toUpperCase()) && !BRANDS.includes(col);
+  const take = async (f) => { if (!f || !/^image\//.test(f.type)) return toast('Choose an image file', { icon: 'warn', color: 'var(--orange)' }); try { set({ logo: await logoData(f) }); toast('Logo updated', { icon: 'photo' }); } catch (e) { toastError(e); } };
+  const ed = admin();
+  return <div class="card brand-card">
+    <div class="brand-prev" aria-label="How your documents start">
+      <div class="bp-paper"><div class="bp-head"><img class="bp-logo" src={brandMark(b)} alt="" /><div class="bp-biz"><b>{b.name || 'Your business'}</b><span>{[b.phone, b.email].filter(Boolean).join(' · ') || 'Phone · email'}</span></div><div class="bp-title"><b>Tax Invoice</b><span>INV-1001</span></div></div>
+        <div class="bp-band" style={`--b:${col}`}><span>Amount due</span><b>$279.00</b></div><i class="bp-l" /><i class="bp-l s" /></div>
+    </div>
+    <div class="brand-ctl">
+      <div class={`brand-logo ${over ? 'over' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); ed && take(e.dataTransfer.files[0]); }}>
+        <img src={brandMark(b)} alt="Logo" />
+        <div class="grow"><div class="head">Logo</div><div class="muted sub">{b.logo ? 'On every quote, invoice and report' : 'PNG or JPG, square or wide'}</div></div>
+        {ed && <div class="row gap8"><Btn kind="gray" size="sm" onClick={() => inp.current.click()}>{b.logo ? 'Replace' : 'Upload'}</Btn>{b.logo && <IconBtn icon="trash" label="Remove logo" onClick={() => set({ logo: null })} />}</div>}
+        <input ref={inp} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={(e) => { const f = e.currentTarget.files[0]; e.currentTarget.value = ''; take(f); }} />
+      </div>
+      <div class="brand-col"><div class="head">Brand colour</div>
+        <div class="swatches">{BRANDS.map((c) => <button type="button" class={`swatch ${col.toUpperCase() === c ? 'on' : ''}`} style={`--c:${c}`} aria-label={c} aria-pressed={col.toUpperCase() === c} disabled={!ed} onClick={() => set({ brand: c })} />)}
+          <button ref={pick} type="button" class={`swatch pick ${custom ? 'on' : ''}`} style={custom ? `--c:${col}` : ''} aria-label="Choose any colour" disabled={!ed} onClick={() => setOpen(!open)} />
+          <Floating anchor={pick} open={open} onClose={() => setOpen(false)} label="Brand colour" class="pop-cpk"><ColorPop value={col} onChange={(hx) => set({ brand: hx })} /></Floating></div></div>
+    </div>
+  </div>;
+}
 function PrefBusiness(p) {
   useStore(); const b = st().business || {}; const set = setS('business');
   return <Sub title="Business details" {...p}>
-    <Section footer="Shown on quotes, invoices, receipts and emails."><div class="list">
-      <TF label="Trading name" value={b.name} onChange={(v) => set({ name: v })} /><TF label="Legal name" value={b.legalName} onChange={(v) => set({ legalName: v })} /><TF label="ABN" value={b.abn} onChange={(v) => set({ abn: v })} /><TF label="Contractor licence" value={b.licence} onChange={(v) => set({ licence: v })} />
+    <Section title="Brand"><BrandCard b={b} set={set} /></Section>
+    <Section title="Details"><div class="list">
+      <TF label="Trading name" placeholder="PestX" value={b.name} onChange={(v) => set({ name: v })} /><TF label="Legal name" placeholder="e.g. PestX Pty Ltd" value={b.legalName} onChange={(v) => set({ legalName: v })} /><TF label="ABN" placeholder="11 digits" value={b.abn} onChange={(v) => set({ abn: v })} /><TF label="Contractor licence" placeholder="Licence number" value={b.licence} onChange={(v) => set({ licence: v })} />
     </div></Section>
-    <Section title="Contact"><div class="list"><TF label="Email" type="email" value={b.email} onChange={(v) => (!v || isEmail(v) ? set({ email: v }) : toast('Check the email', { icon: 'warn', color: 'var(--orange)' }))} /><TF label="Phone" type="tel" value={b.phone} onChange={(v) => set({ phone: v })} /><TF label="Website" value={b.website} onChange={(v) => set({ website: v })} /></div></Section>
+    <Section title="Contact"><div class="list"><TF label="Email" placeholder="hello@business.com.au" type="email" value={b.email} onChange={(v) => (!v || isEmail(v) ? set({ email: v }) : toast('Check the email', { icon: 'warn', color: 'var(--orange)' }))} /><TF label="Phone" placeholder="07 3000 0000" type="tel" value={b.phone} onChange={(v) => set({ phone: v })} /><TF label="Website" placeholder="business.com.au" value={b.website} onChange={(v) => set({ website: v })} /></div></Section>
     <Section title="Business address" footer="Printed in full on every quote, invoice, receipt and report."><div class="card pad"><AddressField value={b.address} onChange={(v) => set({ address: v })} disabled={!admin()} /></div></Section>
   </Sub>;
 }
@@ -56,7 +88,7 @@ function PrefMoney(p) {
   useStore(); const t = st().terms || {}, tx = st().tax || {}, n = st().numbering || {};
   return <Sub title="Quotes, invoices & tax" {...p}>
     <Section title="Tax"><div class="list"><TF label="Tax name" value={tx.name} onChange={(v) => setS('tax')({ name: v })} /><TF label="Rate (%)" type="number" value={tx.rate} onChange={(v) => setS('tax')({ rate: Math.max(0, Math.min(30, v)) })} /></div></Section>
-    <Section title="Numbering" footer="New numbers continue from the highest existing number."><div class="list"><TF label="Job prefix" value={n.job} onChange={(v) => setS('numbering')({ job: v })} /><TF label="Quote prefix" value={n.quote} onChange={(v) => setS('numbering')({ quote: v })} /><TF label="Invoice prefix" value={n.invoice} onChange={(v) => setS('numbering')({ invoice: v })} /></div></Section>
+    <Section title="Numbering"><div class="list"><TF label="Job prefix" value={n.job} onChange={(v) => setS('numbering')({ job: v })} /><TF label="Quote prefix" value={n.quote} onChange={(v) => setS('numbering')({ quote: v })} /><TF label="Invoice prefix" value={n.invoice} onChange={(v) => setS('numbering')({ invoice: v })} /></div></Section>
     <Section title="Defaults"><div class="list"><TF label="Quotes valid for (days)" type="number" value={t.quoteValidDays} onChange={(v) => setS('terms')({ quoteValidDays: v })} /><TF label="Invoices due in (days)" type="number" value={t.invoiceDueDays} onChange={(v) => setS('terms')({ invoiceDueDays: v })} /><TF label="Bank details" value={t.bank} onChange={(v) => setS('terms')({ bank: v })} placeholder="BSB 000-000 · Acc 0000 0000" /></div></Section>
     <Section title="Quote terms"><div class="card pad"><TextArea rows={4} value={t.quoteTerms} disabled={!admin()} onChange={(x) => setS('terms')({ quoteTerms: x })} label="Quote terms" /></div></Section>
     <Section title="Invoice terms"><div class="card pad"><TextArea rows={3} value={t.invoiceTerms} disabled={!admin()} onChange={(x) => setS('terms')({ invoiceTerms: x })} label="Invoice terms" /></div></Section>
@@ -189,26 +221,31 @@ function ListEditor({ k, title, withIcon, withMonths }) {
   </div></Section>;
 }
 const PrefLists = (p) => <Sub title="Lists & icons" {...p}><ListEditor k="jobTypes" title="Job types" withIcon /><ListEditor k="taskTypes" title="Task types" withIcon /><ListEditor k="assetTypes" title="Asset types" withIcon withMonths /><ListEditor k="customerTypes" title="Customer types" /><ListEditor k="leadSources" title="Lead sources" /><ListEditor k="expenseCategories" title="Expense categories" /></Sub>;
+function CustomSwatch({ cur, custom }) {
+  const ref = useRef(), [open, setOpen] = useState(false);
+  return <><button ref={ref} type="button" class={`swatch pick ${custom ? 'on' : ''}`} style={custom ? `--c:${cur}` : ''} aria-label="Choose any colour" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(!open)} />
+    <Floating anchor={ref} open={open} onClose={() => setOpen(false)} label="Choose a colour" class="pop-cpk"><ColorPop value={custom ? cur : '#5E5CE6'} onChange={(hx) => savePrefs({ accent: hx })} /></Floating></>;
+}
 function PrefAppearance(p) {
   useStore();
   const acc = ['blue', 'indigo', 'purple', 'pink', 'red', 'orange', 'yellow', 'green', 'mint', 'teal', 'cyan', 'brown', 'graphite'];
   const cur = S.prefs.accent || 'blue', custom = /^#[0-9a-f]{6}$/i.test(cur);
   return <Sub title="Appearance" {...p}>
     <Section title="Theme"><div class="card pad"><Segmented block options={[{ value: 'auto', label: 'Automatic', icon: 'display' }, { value: 'light', label: 'Light', icon: 'sun' }, { value: 'dark', label: 'Dark', icon: 'moon' }]} value={S.prefs.theme || 'light'} onChange={(v) => savePrefs({ theme: v })} size="lg" /></div></Section>
-    <Section title="Accent colour" footer="Buttons, links and highlights. Pick one of these or choose any colour with the last swatch.">
+    <Section title="Accent colour">
       <div class="card pad"><div class="swatches">{acc.map((a) => <button class={`swatch ${cur === a ? 'on' : ''}`} style={`--c:var(--${a})`} aria-label={a} aria-pressed={cur === a} onClick={() => savePrefs({ accent: a })} />)}
-        <label class={`swatch pick ${custom ? 'on' : ''}`} style={custom ? `--c:${cur}` : ''} aria-label="Choose any colour"><input type="color" value={custom ? cur : '#5e5ce6'} onInput={(e) => savePrefs({ accent: e.currentTarget.value })} /></label>
+        <CustomSwatch cur={cur} custom={custom} />
       </div></div>
     </Section>
-    <Section title="Density" footer="Compact fits more rows on the screen; Comfortable gives each one more room."><div class="card pad"><Segmented block options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} value={S.prefs.density === 'compact' ? 'compact' : 'comfortable'} onChange={(v) => savePrefs({ density: v })} size="lg" /></div></Section>
-    <Section title="Motion" footer="Reduced keeps every change instant or a simple fade, with no springs or sliding."><div class="card pad"><Segmented block options={[{ value: 'full', label: 'Full' }, { value: 'reduced', label: 'Reduced' }]} value={S.prefs.motion === 'reduced' ? 'reduced' : 'full'} onChange={(v) => savePrefs({ motion: v })} size="lg" /></div></Section>
+    <Section title="Density"><div class="card pad"><Segmented block options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} value={S.prefs.density === 'compact' ? 'compact' : 'comfortable'} onChange={(v) => savePrefs({ density: v })} size="lg" /></div></Section>
+    <Section title="Motion"><div class="card pad"><Segmented block options={[{ value: 'full', label: 'Full' }, { value: 'reduced', label: 'Reduced' }]} value={S.prefs.motion === 'reduced' ? 'reduced' : 'full'} onChange={(v) => savePrefs({ motion: v })} size="lg" /></div></Section>
   </Sub>;
 }
 function PrefSecurity(p) {
   useStore();
   const setPin = () => present(PinSheet, {});
   return <Sub title="Passcode & security" {...p}>
-    <Section footer="Locks PestX Flow on this account after inactivity — useful on shared tablets and phones left in the van."><div class="list">
+    <Section footer="Locks the app after a few minutes idle."><div class="list">
       <Row icon="lock" ic="var(--gray)" title={S.prefs.pinHash ? 'Change passcode' : 'Turn passcode on'} chevron onClick={setPin} />
       {S.prefs.pinHash && <Row icon="xCircle" ic="var(--red)" title={<span style="color:var(--red)">Turn passcode off</span>} onClick={async () => { if (await confirmBox({ title: 'Turn off passcode?', ok: 'Turn off', destructive: true })) { savePrefs({ pinHash: null, pinSalt: null }); toast('Passcode off'); } }} />}
       {S.prefs.pinHash && <FRow label="Auto-lock"><Select inline value={S.prefs.autoLock ?? 5} onChange={(v) => savePrefs({ autoLock: v })} label="Auto-lock" options={[[1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [60, '1 hour'], [0, 'Never']].map(([v, l]) => ({ value: v, label: l }))} /></FRow>}
@@ -216,7 +253,7 @@ function PrefSecurity(p) {
     <Section title="How your data is protected"><div class="card pad col gap12 sub">
       {[['shield', 'Access is by invitation', 'Only people you share PestX Flow with in Claude can open it. Each person’s role controls what they see and change.'], ['lock', 'Admin-only settings', 'Business settings, team and permissions can only be changed by owners and editors.'], ['checkCircle', 'Every change is recorded', 'Who changed what and when is kept in the audit log and on each record’s timeline.'], ['trash', 'Nothing disappears by accident', 'Deleted items go to Recently deleted and can be restored.'], ['warn', 'Safe files and exports', 'Uploads are limited to documents and images up to 20 MB. Spreadsheet exports are protected against formula injection.']].map(([ic, t, d]) => <div class="row gap12" style="align-items:flex-start"><Ico name={ic} c="var(--green)" soft /><div><div style="font-weight:600">{t}</div><div class="muted c1" style="font-size:13px">{d}</div></div></div>)}
     </div></Section>
-    {S.mode === 'local' && can('team', 3) && list('team').length > 1 && <Section title="View as a team member" footer="See exactly what someone in another role sees. Only available on this device."><div class="list">{list('team').map((m) => <Row title={m.name} sub={m.role} detail={(S.prefs.viewAs || '') === m.id || (!S.prefs.viewAs && m.role === 'Owner') ? <Icon name="check" size={18} style="color:var(--accent-ink)" /> : null} onClick={async () => { await savePrefs({ viewAs: m.role === 'Owner' ? null : m.id }); const { resolveMember } = await import('../store.js'); resolveMember(); toast(`Viewing as ${m.name}`, { icon: 'eye' }); }} />)}</div></Section>}
+    {S.mode === 'local' && can('team', 3) && list('team').length > 1 && <Section title="View as a team member"><div class="list">{list('team').map((m) => <Row title={m.name} sub={m.role} detail={(S.prefs.viewAs || '') === m.id || (!S.prefs.viewAs && m.role === 'Owner') ? <Icon name="check" size={18} style="color:var(--accent-ink)" /> : null} onClick={async () => { await savePrefs({ viewAs: m.role === 'Owner' ? null : m.id }); const { resolveMember } = await import('../store.js'); resolveMember(); toast(`Viewing as ${m.name}`, { icon: 'eye' }); }} />)}</div></Section>}
   </Sub>;
 }
 function PinSheet({ close }) {
