@@ -392,20 +392,27 @@ export function TooltipLayer() {
 // Choosing one fills the street, suburb, state and postcode; your own house number is kept if the map doesn't have it.
 const STATE_AB = { 'new south wales': 'NSW', victoria: 'VIC', queensland: 'QLD', 'south australia': 'SA', 'western australia': 'WA', tasmania: 'TAS', 'northern territory': 'NT', 'australian capital territory': 'ACT' };
 const addrCache = new Map();
-async function lookupAddr(q) {
+const ABBR = { rd: 'road', st: 'street', ave: 'avenue', av: 'avenue', cres: 'crescent', cr: 'crescent', ct: 'court', dr: 'drive', pl: 'place', tce: 'terrace', hwy: 'highway', pde: 'parade', bvd: 'boulevard', blvd: 'boulevard', cl: 'close', cct: 'circuit', ln: 'lane', esp: 'esplanade', gr: 'grove', sq: 'square' };
+async function lookupAddr(q0) {
+  // "St" before a place name is Saint (St Lucia), so it is only spelled out at the end of the street part
+  const q = q0.replace(/\b([a-z]+)\.?(?=\s|,|$)/gi, (m, w, i, all) => { const k = w.toLowerCase(); if (!ABBR[k]) return m; if (k === 'st' && !/^\.?\s*(,|$)/.test(all.slice(i + m.length))) return m; return ABBR[k]; });
   const key = q.toLowerCase().trim(); if (addrCache.has(key)) return addrCache.get(key);
-  const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=7&lang=en&lat=-27.47&lon=153.02&bbox=112.9,-43.7,153.7,-10.6`);
+  const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=10&lang=en&lat=-27.47&lon=153.02&bbox=112.9,-43.7,153.7,-10.6`);
   if (!r.ok) throw new Error('lookup');
   const j = await r.json(), seen = new Set(), out = [];
   for (const f of j.features || []) {
     const x = f.properties || {}; if (x.countrycode && x.countrycode !== 'AU') continue;
     const street = x.street || (['street', 'house'].includes(x.type) || x.osm_key === 'highway' ? x.name : '');
     if (!street) continue;
-    const suburb = x.locality || x.district || x.city || x.county || '', state = STATE_AB[(x.state || '').toLowerCase()] || '', postcode = (x.postcode || '').replace(/\D/g, '').slice(0, 4);
+    const suburb = x.district || x.locality || x.city || x.county || '', state = STATE_AB[(x.state || '').toLowerCase()] || '', postcode = (x.postcode || '').replace(/\D/g, '').slice(0, 4);
     const v = { num: x.housenumber || '', street, suburb: suburb.replace(/ City$/, ''), state, postcode };
     const id = [v.num, v.street, v.suburb, v.postcode].join('|').toLowerCase(); if (seen.has(id)) continue; seen.add(id); out.push(v);
   }
-  addrCache.set(key, out); return out;
+  // the ones that contain the words you typed come first (the search is fuzzy and sometimes wanders)
+  const words = key.split(/[\s,]+/).filter((w) => w.length > 2 && !/^\d/.test(w));
+  const score = (v) => { const t = `${v.street} ${v.suburb}`.toLowerCase(); return words.reduce((a, w) => a + (t.includes(w) ? 1 : 0), 0) + (v.num ? 0.5 : 0); };
+  const ranked = out.map((v, i) => [v, score(v), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map((x) => x[0]).slice(0, 6);
+  addrCache.set(key, ranked); return ranked;
 }
 function AddrSuggest({ input, q, onPick }) {
   const [items, setItems] = useState([]), [open, setOpen] = useState(false), [act, setAct] = useState(-1), [focus, setFocus] = useState(false);
