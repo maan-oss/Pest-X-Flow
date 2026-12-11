@@ -333,6 +333,7 @@ export function usePanel(tab) {
 }
 
 // ---------- Buttons ----------
+const ICON_NAMES = { trash: 'Delete', pencil: 'Edit', plus: 'Add', xCircle: 'Clear', share: 'Share', more: 'More', send: 'Send', copy: 'Copy', download: 'Download' };
 export function Btn({ children, icon, kind = 'gray', size, block, onClick, disabled, title, type = 'button', class: cls = '', iconRight, successText }) {
   const [st, set] = useState('idle');
   const alive = useRef(true);
@@ -348,7 +349,7 @@ export function Btn({ children, icon, kind = 'gray', size, block, onClick, disab
     }
   };
   return (
-    <button type={type} data-tip={title} aria-busy={st === 'loading'} class={`btn ${kind} ${size || ''} ${block ? 'block' : ''} ${!children ? 'icon' : ''} ${st === 'loading' ? 'loading' : ''} ${st === 'done' ? 'done' : ''} ${cls}`} disabled={disabled} onClick={click}>
+    <button type={type} data-tip={title} aria-label={!children ? title || ICON_NAMES[icon] || icon : undefined} aria-busy={st === 'loading'} class={`btn ${kind} ${size || ''} ${block ? 'block' : ''} ${!children ? 'icon' : ''} ${st === 'loading' ? 'loading' : ''} ${st === 'done' ? 'done' : ''} ${cls}`} disabled={disabled} onClick={click}>
       {icon && !iconRight && st !== 'done' && <Icon name={icon} size={size === 'lg' ? 20 : 17} sw={2} />}
       {st === 'done' ? <><Icon name="check" size={17} sw={2.4} /><span class="lbl">{successText}</span></> : children && <span class="lbl">{children}</span>}
       {icon && iconRight && <Icon name={icon} size={16} sw={2} />}
@@ -360,7 +361,13 @@ export const IconBtn = ({ icon, label, onClick, class: cls = '', size = 22, disa
 
 // ---------- Inputs ----------
 export function Field({ label, error, hint, children, class: cls = '' }) {
-  return <div class={`field ${cls}`}>{label && <label>{label}</label>}{children}{error && <div class="ferr" role="alert">{error}</div>}{hint && !error && <div class="fhint">{hint}</div>}</div>;
+  const ref = useRef();
+  useLayoutEffect(() => {
+    const f = ref.current; if (!f || !label || typeof label !== 'string') return;
+    const c = f.querySelector('input:not([type=hidden]),textarea,select,button,[role=combobox]');
+    if (c && !c.getAttribute('aria-label') && !c.getAttribute('aria-labelledby')) c.setAttribute('aria-label', label);
+  });
+  return <div class={`field ${cls}`} ref={ref}>{label && <label>{label}</label>}{children}{error && <div class="ferr" role="alert">{error}</div>}{hint && !error && <div class="fhint">{hint}</div>}</div>;
 }
 export function Input({ value, onChange, type = 'text', placeholder, error, autofocus, min, max, step, inputmode, class: cls = '', disabled, onKeyDown, maxLength = 500, onBlur, autocomplete, suggest, label, stepper }) {
   const ref = useRef();
@@ -422,7 +429,7 @@ export function Segmented({ options, value, onChange, block, class: cls = '', si
   useLayoutEffect(() => { ctl.current?.place(true); }, [idx, sig, opts.length]);
   return <div class={`seg ${block ? 'block' : ''} ${cls}`} ref={ref} role="tablist" style={size === 'lg' ? 'height:36px' : ''}>
     <span class="seg-thumb" aria-hidden="true" />
-    {opts.map((o) => <button type="button" role="tab" aria-selected={o.value === value} class={o.value === value ? 'on' : ''} onClick={(e) => { const b = e.currentTarget; if (b.closest('.seg-scroll')) b.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }); onChange(o.value); }}>{o.icon && <Icon name={o.icon} size={15} />}{o.label}{o.count != null && <span class="muted" style="font-weight:500">{o.count}</span>}</button>)}
+    {opts.map((o) => <button type="button" role="tab" aria-selected={o.value === value} aria-label={!o.label ? o.title || o.aria || String(o.value) : undefined} title={!o.label ? o.title || undefined : undefined} class={o.value === value ? 'on' : ''} onClick={(e) => { const b = e.currentTarget; if (b.closest('.seg-scroll')) b.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }); onChange(o.value); }}>{o.icon && <Icon name={o.icon} size={15} />}{o.label}{o.count != null && <span class="muted" style="font-weight:500">{o.count}</span>}</button>)}
     <span class="seg-drop" aria-hidden="true" />
   </div>;
 }

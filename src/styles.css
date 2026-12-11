@@ -2177,3 +2177,20 @@ html[data-theme=dark] .toggle.drag{background:color-mix(in srgb,#30d158 calc(var
 .wordmark.sb{font-size:17px;--lh:1.2;letter-spacing:-.02em}
 /* the app mark wears the accent too */
 :root{--ai1:color-mix(in oklab,var(--accent) 72%,#fff);--ai2:color-mix(in oklab,var(--accent) 86%,#000)}
+/* ---------- bug sweep: readability and targets ---------- */
+/* timeline marks are tinted, never a white glyph on a solid disc */
+.tl-dot{color:var(--c,var(--gray));background:color-mix(in srgb,var(--c,var(--gray)) 18%,var(--bg2));box-shadow:0 0 0 3px var(--bg2)}
+[data-theme=dark] .tl-dot{background:color-mix(in srgb,var(--c,var(--gray)) 26%,var(--bg2))}
+.ch-hd>*{color:var(--label2)}
+.faint{color:color-mix(in srgb,var(--label2) 72%,var(--label3))}
+[data-theme=dark]{--open-mix:58%}
+/* coloured text on a light page: light hues (orange, yellow, mint, teal, cyan, green) are deepened so labels read */
+[data-theme=light] .pill,[data-theme=light] .pill.lg{color:color-mix(in oklab,var(--c,var(--gray)) 72%,#000)}
+[data-theme=light] :is([style^="color:var(--orange)"],[style*=";color:var(--orange)"],[style^="color:var(--yellow)"],[style*=";color:var(--yellow)"],[style^="color:var(--mint)"],[style*=";color:var(--mint)"],[style^="color:var(--teal)"],[style*=";color:var(--teal)"],[style^="color:var(--cyan)"],[style*=";color:var(--cyan)"],[style^="color:var(--green)"],[style*=";color:var(--green)"]){filter:brightness(.78) saturate(1.1)}
+/* finger-sized segment buttons on a phone */
+@media (max-width:767px){.seg button{min-height:32px}.seg{min-height:36px}}
+/* small controls get a finger-sized hit area without growing visually */
+.check,button.link,.toggle,.swatch,.tl-i button.tt{position:relative}
+.check::after,button.link::after{content:"";position:absolute;inset:-11px;border-radius:inherit}
+button.link::after{inset:-12px -6px;border-radius:10px}
+.swatch::before{content:"";position:absolute;inset:-6px;border-radius:50%}

@@ -34,7 +34,7 @@ export function JobsRoot({ sel, layout }) {
   const toggle = (id) => setBulk((b) => { const n = new Set(b); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const counts = useMemo(() => Object.fromEntries(SEGS.map((s) => [s.value, s.value === 'all' ? jobs.length : s.value === 'active' ? jobs.filter((j) => ['Scheduled', 'In progress', 'On hold'].includes(j.status)).length : jobs.filter((j) => j.status === s.value).length])), [st.version]);
   const actions = <>
-    {layout !== 'phone' && <Segmented options={[{ value: 'list', label: '', icon: 'list' }, { value: 'board', label: '', icon: 'columns' }]} value={mode} onChange={setMode} />}
+    {layout !== 'phone' && <Segmented options={[{ value: 'list', label: '', icon: 'list', title: 'List' }, { value: 'board', label: '', icon: 'columns', title: 'Board' }]} value={mode} onChange={setMode} />}
     <MenuButton icon="filter" label="Filter" items={() => [{ header: 'Assigned to' }, { label: 'Everyone', checked: !tech, onClick: () => setTech('') }, ...list('team').map((m) => ({ label: m.name, checked: tech === m.id, onClick: () => setTech(m.id) })), { sep: true }, { label: bulk ? 'Done selecting' : 'Select', icon: 'checkCircle', onClick: () => setBulk(bulk ? null : new Set()) }, { label: 'Export to Excel', icon: 'download', onClick: () => exportXLSX('Jobs', JOB_COLS, rows) }]} />
     {can('jobs', 2) && <IconBtn icon="plus" label="New job" onClick={() => editJob()} />}
   </>;

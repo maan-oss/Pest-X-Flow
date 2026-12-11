@@ -85,7 +85,7 @@ export function Dashboard() {
         : <div class="card pad"><div class="head mb16">Recent activity</div><Timeline limit={6} all /></div>}
     </div>
     <div class="grid g2 mt16">
-      {can('jobs') && <div class="card pad rise" style="animation-delay:320ms"><div class="row mb16"><div class="head grow">Jobs per week</div></div><BarChart data={d.jobsByWeek} series={[{ key: 'done', name: 'Done', c: 'var(--green)' }, { key: 'open', name: 'Open', c: 'color-mix(in srgb,var(--accent) 35%,var(--bg2))' }]} height={180} per="week" /></div>}
+      {can('jobs') && <div class="card pad rise" style="animation-delay:320ms"><div class="row mb16"><div class="head grow">Jobs per week</div></div><BarChart data={d.jobsByWeek} series={[{ key: 'done', name: 'Done', c: 'var(--green)' }, { key: 'open', name: 'Open', c: 'color-mix(in srgb,var(--accent) var(--open-mix,35%),var(--bg2))' }]} height={180} per="week" /></div>}
       <div class="card pad rise" style="animation-delay:360ms"><div class="row mb16"><div class="head grow">Recent activity</div>{can('settings', 2) && <button class="link sub" onClick={() => { go('preferences'); push('prefAudit'); }}>History</button>}</div><ActivityFeed limit={7} /></div>
     </div>
   </Page>;
