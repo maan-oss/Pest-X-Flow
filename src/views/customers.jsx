@@ -5,7 +5,7 @@ import { open, push, select, go, deselect } from '../nav.js';
 import { Icon } from '../icons.jsx';
 import { Page, usePanel, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, Search, Segmented, Row, Avatar, Pill, Empty, Ico, Card, Section, KV, MenuButton, present, toast, toastError, confirmBox, useForm, Toggle, Check, openMenu, IconGrid, Swatches, useLayout, FileThumb } from '../ui.jsx';
 import { Timeline, NoteBox, ELink, JobPill, QuotePill, InvPill, custIcon, assetType, Attachments, BulkBar, PickField, DateChip, jobType, DataTable } from './common.jsx';
-import { money, fmt, fmtDay, match, dayDiff, addMonths, telHref, by, colorFor, dueText, isoDay, sum, plural, addrMissing } from '../util.js';
+import { money, fmt, fmtDay, match, dayDiff, addMonths, telHref, by, colorFor, dueText, isoDay, sum, plural, addrMissing, shortAddr } from '../util.js';
 import { AddressField } from '../controls.jsx';
 import { startCall, composeSMS, composeEmail, recipientFor, phoneFor, fill, ctxFor } from '../comms.jsx';
 import { invStatus, invBalance, invTotal, invPaid, lastServiceOf, nextServiceOf, nextDueOf, quoteTotal } from '../automation.js';
@@ -69,13 +69,13 @@ export function CustomersRoot({ sel, layout }) {
   // on a computer with nobody selected, customers are a table across the whole window; choosing one opens it beside the list
   if (split && !(selId && get('customers', selId))) {
     const cols = [
-      { key: 'name', label: 'Name', w: 'minmax(0,1.7fr)', sort: (c) => c.name.toLowerCase(), render: (c) => <><Ico name={custIcon(c)} c={c.color || colorFor(c.name)} soft /><div class="dt-s"><div class="dt-1">{c.name}</div><div class="dt-2">{[c.type, c.status === 'Lead' && 'Lead'].filter(Boolean).join(' · ')}</div></div></> },
-      { key: 'addr', label: 'Address', w: 'minmax(0,2fr)', render: (c) => <span class="ell dim">{c.address || '—'}</span> },
-      { key: 'phone', label: 'Phone', w: '128px', render: (c) => <span class="tnum">{c.mobile || c.phone || <span class="dim">—</span>}</span> },
+      { key: 'name', label: 'Name', w: 'minmax(0,2fr)', sort: (c) => c.name.toLowerCase(), render: (c) => <><Ico name={custIcon(c)} c={c.color || colorFor(c.name)} soft /><div class="dt-s"><div class="dt-1">{c.name}</div><div class="dt-2">{[c.type, c.status === 'Lead' && 'Lead'].filter(Boolean).join(' · ')}</div></div></> },
+      { key: 'addr', label: 'Address', w: 'minmax(0,1.8fr)', render: (c) => <span class="ell dim" data-tip={c.address}>{shortAddr(c.address) || '—'}</span> },
+      { key: 'phone', label: 'Phone', w: '120px', render: (c) => <span class="tnum">{c.mobile || c.phone || <span class="dim">—</span>}</span> },
       { key: 'email', label: 'Email', w: 'minmax(0,1.5fr)', sort: (c) => (c.email || '~').toLowerCase(), render: (c) => <span class="ell dim">{c.email || '—'}</span> },
       innerWidth >= 1500 && { key: 'source', label: 'Lead source', w: '150px', sort: (c) => (c.source || '~').toLowerCase(), render: (c) => <span class="ell dim">{c.source || '—'}</span> },
-      { key: 'due', label: 'Next service', w: '132px', sort: (c) => nextDue[c.id] || '9999', render: (c) => { const d = nextDue[c.id]; return d ? (dayDiff(d) < 0 ? <Pill c="var(--red)">Overdue</Pill> : <span class="tnum">{fmtDay(d)}</span>) : <span class="dim">—</span>; } },
-      { key: 'owing', label: 'Owing', w: '104px', align: 'r', sort: (c) => -(owing[c.id] || 0), render: (c) => (owing[c.id] > 0 ? <span class="tnum" style="color:var(--orange);font-weight:600">{money(owing[c.id], true)}</span> : <span class="dim">—</span>) },
+      { key: 'due', label: 'Next service', w: '118px', sort: (c) => nextDue[c.id] || '9999', render: (c) => { const d = nextDue[c.id]; return d ? (dayDiff(d) < 0 ? <Pill c="var(--red)">Overdue</Pill> : <span class="tnum">{fmtDay(d)}</span>) : <span class="dim">—</span>; } },
+      { key: 'owing', label: 'Owing', w: '92px', align: 'r', sort: (c) => -(owing[c.id] || 0), render: (c) => (owing[c.id] > 0 ? <span class="tnum" style="color:var(--orange);font-weight:600">{money(owing[c.id], true)}</span> : <span class="dim">—</span>) },
     ].filter(Boolean);
     return <Page title="Customers" subtitle={rows.length === custs.length ? plural(custs.length, 'customer') : `${rows.length} of ${custs.length}`} actions={actions}>
       <div class="toolbar dt-bar"><Search value={q} onChange={setQ} placeholder={custs.length > 1 ? `Search ${plural(custs.length, 'customer')}` : 'Search customers'} /><Segmented options={SEG} value={seg} onChange={setSeg} /><Select value={type} onChange={setType} placeholder="All types" options={S.settings?.customerTypes || []} /></div>

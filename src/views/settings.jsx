@@ -7,13 +7,14 @@ import { Icon, ICON_CHOICES, APP_ICON } from '../icons.jsx';
 import { Page, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, NumInput, Slider, Segmented, Row, Pill, Empty, Ico, Section, FRow, Toggle, present, toast, toastError, confirmBox, Swatches, IconGrid, Drop, openMenu, MenuButton, fmtPhoneAU } from '../ui.jsx';
 import { AddressField, Floating, ColorPop } from '../controls.jsx';
 import { fmt, rel, uid, hashPin, isEmail, safeUrl, isoDay, sanitize, parseCSV, round2, addMonths, by, match } from '../util.js';
-import { saveFile, xlsxBlob, brandMark, BRAND_DEFAULT } from '../files.js';
+import { saveFile, xlsxBlob, brandMark, BRAND_DEFAULT, preparing } from '../files.js';
 import { gmailReady } from '../comms.jsx';
 import { runEngine, nextDueOf } from '../automation.js';
 import { DEFAULT_SETTINGS } from '../defaults.js';
 import { web, webCfg, webReady, connectWebsite, disconnectWebsite, syncWebsite, WEBSITE } from '../web.js';
 import { CUST_COLS } from './customers.jsx';
 import { member } from './common.jsx';
+import { ImportArt, FileArt } from '../art.jsx';
 
 const st = () => S.settings || DEFAULT_SETTINGS;
 const setS = (k) => (patch) => saveSettings({ [k]: { ...(st()[k] || {}), ...patch } });
@@ -281,7 +282,7 @@ function PrefData(p) {
   useStore(); const [busy, setBusy] = useState(0);
   const total = COLS.reduce((s, c) => s + list(c).length, 0);
   const backup = async () => { const data = { app: 'circuit', version: 1, exportedAt: new Date().toISOString(), settings: S.settings, data: Object.fromEntries(COLS.map((c) => [c, list(c)])) }; await saveFile(`PestX Flow backup ${isoDay()}.json`, JSON.stringify(data)); };
-  const excel = async () => { try { const sheets = [{ sheet: 'Customers', columns: CUST_COLS, rows: list('customers') }, ...['contacts', 'sites', 'assets', 'jobs', 'quotes', 'invoices', 'expenses', 'tasks', 'deals'].map((c) => { const rows = list(c); const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))].filter((k) => !['items', 'payments', 'checklist', 'attachments', 'history', 'values', 'stageHistory', 'quals', 'training', 'time', 'perms'].includes(k)).slice(0, 30); return { sheet: c[0].toUpperCase() + c.slice(1), columns: keys.map((k) => ({ label: k, get: (r) => (typeof r[k] === 'object' && r[k] ? JSON.stringify(r[k]) : r[k]) })), rows }; })]; await saveFile(`PestX Flow export ${isoDay()}.xlsx`, await xlsxBlob(sheets)); } catch (e) { toastError(e); } };
+  const excel = async () => { try { await preparing('your workbook', async () => { const sheets = [{ sheet: 'Customers', columns: CUST_COLS, rows: list('customers') }, ...['contacts', 'sites', 'assets', 'jobs', 'quotes', 'invoices', 'expenses', 'tasks', 'deals'].map((c) => { const rows = list(c); const keys = [...new Set(rows.flatMap((r) => Object.keys(r)))].filter((k) => !['items', 'payments', 'checklist', 'attachments', 'history', 'values', 'stageHistory', 'quals', 'training', 'time', 'perms'].includes(k)).slice(0, 30); return { sheet: c[0].toUpperCase() + c.slice(1), columns: keys.map((k) => ({ label: k, get: (r) => (typeof r[k] === 'object' && r[k] ? JSON.stringify(r[k]) : r[k]) })), rows }; })]; await saveFile(`PestX Flow export ${isoDay()}.xlsx`, await xlsxBlob(sheets)); }); } catch (e) { toastError(e); } };
   const restoreFile = async (fl) => {
     const f = fl[0]; if (!f) return;
     if (f.size > 30 * 1048576) return toast('Backup too large', { icon: 'warn', color: 'var(--orange)' });
@@ -379,26 +380,46 @@ export function ImportRoot({ back, backLabel }) {
         } else if (target === 'pricebook') { save('pricebook', { name: str(o.name), price: round2(+String(o.price).replace(/[^\d.]/g, '') || 0), unit: str(o.unit) || 'ea', cost: round2(+String(o.cost || 0).replace(/[^\d.]/g, '') || 0), category: str(o.category) || 'Materials' }, { silent: true, skipHooks: true }); added++; }
         else if (target === 'expenses') { save('expenses', { supplier: str(o.supplier), amount: round2(+String(o.amount).replace(/[^\d.-]/g, '') || 0), date: parseDate(o.date), category: str(o.category) || 'Other', reference: str(o.reference), notes: str(o.notes), kind: 'expense', gst: true, status: 'Paid' }, { silent: true, skipHooks: true }); added++; }
       } catch { failed++; }
-      if (i % 25 === 0) { setPct(i / good.length); await new Promise((r) => setTimeout(r, 0)); }
+      if (i % 10 === 0) { setPct(i / good.length); await new Promise((r) => setTimeout(r, good.length < 60 ? 16 : 0)); }
     }
-    await whenSaved();
+    setPct(1); await whenSaved(); await new Promise((r) => setTimeout(r, 450));
     logEvent({ k: 'auto', c: target, x: `Imported ${added} ${T.label.toLowerCase()} from ${fname}${updated ? `, updated ${updated}` : ''}` });
     setResult({ added, updated, skipped, failed: failed + (recs.length - good.length) }); setPct(1); setStep(4);
   };
+  const done = Math.round(pct * good.length);
   return <Page title="Import from Excel" back={back} backLabel={backLabel} narrow>
-    <div class="row mb16" style="gap:6px">{['Type', 'File', 'Match', 'Import'].map((s, i) => <div class="grow"><div class="progress" style="height:4px"><i style={`width:${step > i ? 100 : step === i ? 50 : 0}%`} /></div><div class={`c1 mt8 ${step >= i ? '' : 'faint'}`} style="font-weight:600">{s}</div></div>)}</div>
-    <div key={step} class="rise">
-      {step === 0 && <><p class="sub muted mb16">Bring your existing customers, service history and price list across from Excel, Google Sheets or another CRM.</p><div class="list">{Object.entries(TARGETS).map(([k, t]) => <Row icon={t.icon} ic={t.c} title={t.label} sub={t.fields.filter((f) => f[2]).map((f) => f[1]).join(', ') + ' required'} chevron onClick={() => { setTarget(k); setStep(1); }} />)}</div></>}
-      {step === 1 && <div class="col gap16"><div class="row"><Btn kind="plain" icon="chevL" onClick={() => setStep(0)}>Back</Btn><div class="grow" /><Btn kind="gray" size="sm" icon="download" onClick={tpl}>Download template</Btn></div><div class="t2">Choose your {T.label.toLowerCase()} file</div><Drop multiple={false} accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" icon="table" label="Drop an .xlsx or .csv file, or tap to choose" onFiles={read} /><p class="c1 muted">The first row should be column headings. Columns are matched automatically — you can change them on the next step.</p></div>}
+    <div class="imp-steps" aria-label={`Step ${Math.min(step, 3) + 1} of 4`}>{['Type', 'File', 'Match', 'Import'].map((s, i) => <div class={`imp-st ${step > i || step === 4 ? 'done' : step === i ? 'on' : ''}`}><span class="imp-dot">{step > i || step === 4 ? <Icon name="check" size={12} sw={3} /> : i + 1}</span><span class="imp-lb">{s}</span></div>)}</div>
+    <div key={step} class="imp-body">
+      {step === 0 && <>
+        <div class="imp-hero"><ImportArt /><div><div class="t2">Bring your records across</div><p class="sub muted mt8">From Excel, Google Sheets or another CRM. Columns are matched for you.</p></div></div>
+        <div class="imp-grid">{Object.entries(TARGETS).map(([k, t], n) => <button type="button" class="imp-card" style={`--i:${n}`} onClick={() => { setTarget(k); setStep(1); }}><Ico name={t.icon} c={t.c} size="lg" /><div class="grow"><div class="head">{t.label}</div><div class="c1 muted">{t.fields.filter((f) => f[2]).map((f) => f[1]).join(', ')} required</div></div><Icon name="chevR" size={16} sw={2.4} class="imp-chev" /></button>)}</div>
+      </>}
+      {step === 1 && <div class="col gap16"><div class="row"><Btn kind="plain" icon="chevL" onClick={() => setStep(0)}>Back</Btn><div class="grow" /><Btn kind="gray" size="sm" icon="download" onClick={tpl}>Template</Btn></div>
+        <ImpDrop label={T.label} onFiles={read} />
+        <p class="c1 muted">The first row should be column headings. You can change how columns match on the next step.</p></div>}
       {step === 2 && <div class="col gap16">
-        <div class="row"><Btn kind="plain" icon="chevL" onClick={() => setStep(1)}>Back</Btn><div class="grow" /><span class="c1 muted">{fname} · {rows.length} rows</span></div>
+        <div class="row"><Btn kind="plain" icon="chevL" onClick={() => setStep(1)}>Back</Btn><div class="grow" /><span class="imp-file"><Icon name="table" size={14} sw={2.2} />{fname}<b class="tnum">{rows.length} rows</b></span></div>
         <Section title="Match columns"><div class="list">{T.fields.map(([k, l, req]) => <FRow label={<>{l}{req && <span style="color:var(--red)"> *</span>}</>}><Select inline value={map[k] ?? ''} onChange={(v) => setMap({ ...map, [k]: v === '' ? undefined : v })} label={l} options={[{ value: '', label: 'Don’t import', muted: true }, ...head.map((x, n) => ({ value: n, label: x }))]} /></FRow>)}</div></Section>
         {target === 'customers' && <Section title="If a customer already exists"><Segmented block options={[{ value: 'skip', label: 'Skip it' }, { value: 'update', label: 'Update it' }]} value={mode} onChange={setMode} /></Section>}
-        <Section title={`Preview · ${good.length} ready${recs.length - good.length ? ` · ${recs.length - good.length} with problems` : ''}`}><div class="tbl-wrap" style="max-height:340px"><table class="tbl"><thead><tr><th /> {T.fields.filter(([k]) => map[k] != null).map(([, l]) => <th>{l}</th>)}</tr></thead><tbody>{recs.slice(0, 50).map((o, i) => <tr style="cursor:default"><td>{errs[i] ? <span title={errs[i]} style="color:var(--red)"><Icon name="warn" size={15} /></span> : <span style="color:var(--green)"><Icon name="checkCircle" size={15} /></span>}</td>{T.fields.filter(([k]) => map[k] != null).map(([k]) => <td>{o[k] instanceof Date ? fmt(o[k]) : String(o[k] ?? '')}</td>)}</tr>)}</tbody></table></div>{recs.length - good.length > 0 && <div class="sec-f">Rows with problems are skipped: {[...new Set(errs.filter(Boolean))].join(', ')}.</div>}</Section>
+        <Section title={`Preview · ${good.length} ready${recs.length - good.length ? ` · ${recs.length - good.length} with problems` : ''}`}><div class="tbl-wrap imp-prev"><table class="tbl"><thead><tr><th /> {T.fields.filter(([k]) => map[k] != null).map(([, l]) => <th>{l}</th>)}</tr></thead><tbody>{recs.slice(0, 50).map((o, i) => <tr style={`cursor:default;--i:${Math.min(i, 12)}`}><td>{errs[i] ? <span data-tip={errs[i]} style="color:var(--red)"><Icon name="warn" size={15} /></span> : <span style="color:var(--green)"><Icon name="checkCircle" size={15} /></span>}</td>{T.fields.filter(([k]) => map[k] != null).map(([k]) => <td>{o[k] instanceof Date ? fmt(o[k]) : String(o[k] ?? '')}</td>)}</tr>)}</tbody></table></div>{recs.length - good.length > 0 && <div class="sec-f">Rows with problems are skipped: {[...new Set(errs.filter(Boolean))].join(', ')}.</div>}</Section>
         <Btn kind="filled" size="lg" block disabled={!good.length} onClick={run}>Import {good.length} {T.label.toLowerCase()}</Btn>
       </div>}
-      {step === 3 && <div class="card pad col gap12" style="align-items:center;padding:40px"><div class="spinner" style="width:28px;height:28px" /><div class="head">Importing…</div><div class="progress" style="width:100%"><i style={`width:${pct * 100}%`} /></div></div>}
-      {step === 4 && result && <div class="col gap16" style="align-items:center;text-align:center;padding:24px 0"><Ico name="checkCircle" c="var(--green)" size="xl" round /><div class="t1">Import complete</div><div class="sub muted">{result.added} added{result.updated ? ` · ${result.updated} updated` : ''}{result.skipped ? ` · ${result.skipped} already existed` : ''}{result.failed ? ` · ${result.failed} skipped with problems` : ''}</div><div class="row"><Btn kind="filled" onClick={() => go(target === 'pricebook' ? 'preferences' : target === 'expenses' ? 'money' : 'customers')}>View {T.label.toLowerCase()}</Btn><Btn kind="gray" onClick={() => { setStep(0); setRows([]); setResult(null); }}>Import more</Btn></div></div>}
+      {step === 3 && <div class="imp-run"><ImportArt run names={good.slice(0, 3).map((o) => String(o.name || o.customer || o.supplier || 'Row').trim().slice(0, 22))} sub={() => T.label} /><div class="head mt8">Importing {T.label.toLowerCase()}</div><div class="c1 muted tnum">{done} of {good.length}</div><div class="progress imp-bar"><i style={`width:${Math.max(4, pct * 100)}%`} /></div></div>}
+      {step === 4 && result && <div class="imp-done"><span class="wel-tick"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" /><path d="M15 27l7 7 15-16" /></svg></span><div class="t1">Import complete</div>
+        <div class="imp-stats">{[['Added', result.added, 'var(--green)'], ['Updated', result.updated, 'var(--blue)'], ['Already there', result.skipped, 'var(--label2)'], ['Skipped', result.failed, 'var(--orange)']].filter(([, n], k) => k === 0 || n).map(([l, n, c], k) => <div class="imp-stat" style={`--i:${k};--c:${c}`}><b class="tnum">{n}</b><span>{l}</span></div>)}</div>
+        <div class="row"><Btn kind="filled" onClick={() => go(target === 'pricebook' ? 'preferences' : target === 'expenses' ? 'money' : 'customers')}>View {T.label.toLowerCase()}</Btn><Btn kind="gray" onClick={() => { setStep(0); setRows([]); setResult(null); }}>Import more</Btn></div></div>}
     </div>
   </Page>;
+}
+function ImpDrop({ label, onFiles }) {
+  const [over, setOver] = useState(0), [busy, setBusy] = useState(false), inp = useRef();
+  const take = async (fl) => { if (!fl?.length || busy) return; setBusy(true); try { await onFiles(fl); } finally { setBusy(false); } };
+  return <div class={`imp-drop ${over ? 'over' : ''} ${busy ? 'busy' : ''}`} role="button" tabIndex={0} aria-label={`Choose your ${label.toLowerCase()} file`} onClick={() => !busy && inp.current.click()} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), inp.current.click())}
+    onDragEnter={(e) => { e.preventDefault(); setOver((n) => n + 1); }} onDragOver={(e) => e.preventDefault()} onDragLeave={() => setOver((n) => Math.max(0, n - 1))} onDrop={(e) => { e.preventDefault(); setOver(0); take(e.dataTransfer.files); }}>
+    <FileArt kind="xlsx" />
+    <div class="t3">{busy ? 'Reading your file…' : over ? 'Release to read it' : `Drop your ${label.toLowerCase()} file here`}</div>
+    <div class="c1 muted">.xlsx or .csv · up to 15 MB</div>
+    <span class="btn filled sm imp-choose">{busy ? <span class="spinner" style="width:14px;height:14px" /> : <Icon name="upload" size={15} sw={2.2} />}Choose file</span>
+    <input ref={inp} type="file" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden onChange={(e) => { take(e.currentTarget.files); e.currentTarget.value = ''; }} />
+  </div>;
 }

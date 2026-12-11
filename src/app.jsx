@@ -3,8 +3,10 @@ import { useState, useEffect, useRef, useMemo, useLayoutEffect } from 'preact/ho
 import { S, boot, useStore, list, get, can, save, saveSettings, savePrefs, events, onError, resolveMember, labelOf } from './store.js';
 import { NAV, initNav, go, push, pop, onNav, stack, clearAnim, SPLIT, open, setLayoutRef } from './nav.js';
 import { Icon, APP_ICON , WORDMARK } from './icons.jsx';
-import { WelcomeArt } from './art.jsx';
+import { WelcomeArt, ImportArt } from './art.jsx';
 import { useLayout, Overlays, Toasts, toast, present, Sheet, Btn, Field, Input, Select, Avatar, openMenu, Search, Ico, Pill, Empty, confirmBox, TooltipLayer, leaving } from './ui.jsx';
+import { AddressField, Floating, ColorPop } from './controls.jsx';
+import { brandMark, BRAND_DEFAULT } from './files.js';
 import { initLiquid, TabPhysics, Spring } from './liquid.js';
 import { match, hashPin, uid, fmtDay, money, sleep } from './util.js';
 import { DEFAULT_SETTINGS, DEFAULT_GROUPS, DEFAULT_PIPELINES, DEFAULT_FOLDERS, DEFAULT_FORMS, DEFAULT_PRICEBOOK } from './defaults.js';
@@ -278,16 +280,36 @@ function Palette({ close, q: q0, from }) {
 }
 
 // ---------- Onboarding ----------
+// ---------- Onboarding ----------
+// Five short steps. On a computer the artwork panel beside them shows what you are setting up, live: the business card
+// fills in as you type, the invoice header takes your logo and colour, and import shows a sheet turning into customers.
+const BRANDS0 = ['#0A84FF', '#5E5CE6', '#30B0C7', '#34C759', '#FF9500', '#FF3B30', '#AF52DE', '#1D1D1F'];
+function SetupArt({ step, v }) {
+  const b = { name: v.name || 'Your business', brand: v.brand, logo: v.logo };
+  if (step === 0) return <WelcomeArt />;
+  if (step === 1 || step === 2) return <div class="sa-stage" key="card"><i class="aglow" />
+    <div class="sa-bcard"><div class="sa-bc-top"><img src={brandMark(b)} alt="" /><div class="grow"><b>{v.name || 'Your business'}</b><span>{v.abn ? `ABN ${v.abn}` : 'Pest control'}</span></div></div>
+      <div class="sa-bc-who"><span class="sa-av">{(v.owner || 'You').split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span><div><b>{v.owner || 'Your name'}</b><span>Owner</span></div></div>
+      <div class="sa-bc-lines"><span><Icon name="phone" size={13} sw={2.2} />{v.phone || '04xx xxx xxx'}</span><span><Icon name="mail" size={13} sw={2.2} />{v.email || 'you@business.com.au'}</span>{v.address && <span><Icon name="pin" size={13} sw={2.2} />{v.address}</span>}</div></div>
+    <i class="aspark s1" /><i class="aspark s2" /><i class="aspark s3" /></div>;
+  if (step === 3) return <div class="sa-stage" key="doc"><i class="aglow" /><div class="bp-paper sa-doc"><div class="bp-head"><img class="bp-logo" src={brandMark(b)} alt="" /><div class="bp-biz"><b>{b.name}</b><span>{[v.phone, v.email].filter(Boolean).join(' · ') || 'Phone · email'}</span></div><div class="bp-title"><b>Tax Invoice</b><span>INV-1001</span></div></div>
+    <div class="bp-band" style={`--b:${v.brand || BRAND_DEFAULT}`}><span>Amount due</span><b>$279.00</b></div><div class="sa-rows">{[['Termite inspection', '$279.00'], ['Timber pest report', 'Included']].map(([a, c]) => <div><span>{a}</span><span>{c}</span></div>)}</div><i class="bp-l" /><i class="bp-l s" /></div></div>;
+  return <ImportArt key="imp" />;
+}
 function Welcome({ onDone }) {
-  const [step, setStep] = useState(0);
-  const [v, setV] = useState({ name: 'PestX', owner: S.me?.name || '', email: S.me?.email || '', phone: '', abn: '', licence: '' });
-  const [busy, setBusy] = useState(false), [err, setErr] = useState('');
-  const set = (k) => (x) => setV({ ...v, [k]: x });
+  const [step, setStep0] = useState(0), [dir, setDir] = useState('f');
+  const [v, setV] = useState({ name: 'PestX', owner: S.me?.name || '', email: S.me?.email || '', phone: '', abn: '', licence: '', address: '', brand: BRAND_DEFAULT, logo: null, start: 'fresh' });
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [done, setDone] = useState(false), [out, setOut] = useState(false);
+  const logoIn = useRef(), pick = useRef(), [cpk, setCpk] = useState(false);
+  const set = (k) => (x) => { setV((o) => ({ ...o, [k]: x })); setErr(''); };
+  const setStep = (n) => { setDir(n > step ? 'f' : 'b'); setStep0(n); };
+  const LAST = 4;
+  const next = () => { if (step === 2 && !v.name.trim()) return setErr('Add your business name'); if (step < LAST) setStep(step + 1); else finish(); };
   const finish = async () => {
-    if (!v.name.trim()) { setStep(1); return setErr('Add your business name'); }
+    if (!v.name.trim()) { setStep(2); return setErr('Add your business name'); }
     setBusy(true);
     try {
-      await saveSettings({ ...DEFAULT_SETTINGS, business: { ...DEFAULT_SETTINGS.business, name: v.name.trim(), email: v.email, phone: v.phone, abn: v.abn, licence: v.licence }, setupDone: true, createdAt: new Date().toISOString() });
+      await saveSettings({ ...DEFAULT_SETTINGS, business: { ...DEFAULT_SETTINGS.business, name: v.name.trim(), email: v.email.trim(), phone: v.phone, abn: v.abn, licence: v.licence, address: v.address, brand: v.brand, logo: v.logo }, setupDone: true, createdAt: new Date().toISOString() });
       for (const g of DEFAULT_GROUPS) save('groups', g, { silent: true, skipHooks: true });
       for (const p of DEFAULT_PIPELINES) save('pipelines', p, { silent: true, skipHooks: true });
       for (const f of DEFAULT_FOLDERS) save('folders', f, { silent: true, skipHooks: true });
@@ -295,32 +317,63 @@ function Welcome({ onDone }) {
       for (const p of DEFAULT_PRICEBOOK) save('pricebook', p, { silent: true, skipHooks: true });
       if (!list('team').some((m) => m.role === 'Owner')) save('team', { id: uid('m'), name: v.owner.trim() || 'Owner', email: v.email, phone: v.phone, role: 'Owner', color: 'var(--orange)', active: true, quals: [], training: [], startedAt: new Date().toISOString() }, { silent: true, skipHooks: true });
       resolveMember();
-      onDone();
+      setDone(true); go(v.start === 'import' ? 'import' : 'home');
+      setTimeout(() => setOut(true), 1300);
+      setTimeout(onDone, 1750);
     } catch (e) { setErr(e.message || 'Couldn’t finish setup'); setBusy(false); }
   };
-  const features = [['people', 'var(--blue)', 'Every customer, site and asset', 'Contacts, multiple locations, service history and reminders in one place.'], ['ant', 'var(--orange)', 'Jobs, inspections and photos', 'Book inspections and treatments, assign your team, take photos and fill forms on site.'], ['receipt', 'var(--green)', 'Quotes, invoices and payments', 'Click to quote, click to invoice, card payments and automatic chasing.'], ['doc', 'var(--purple)', 'Reports in a tap', 'Inspection reports with photos for customers, and income, pipeline and team reports for you.']];
-  // Welcome: on a computer the artwork has its own panel beside the steps; on a phone it sits above them.
-  return <div class="lock welcome">
-    <div class="wel-art"><div class="wel-brand">{APP_ICON(34)}{WORDMARK()}</div><WelcomeArt /></div>
-    <div class="wel-main"><div class="wel-col" key={step}>
-      {step === 0 && <div class="col wel-0">
-        <h1 class="wel-h rise">Run every job<br />from one place.</h1>
-        <p class="wel-p rise" style="animation-delay:80ms">Bookings, inspections, photo reports and invoices for {WORDMARK()}.</p>
-        <Btn kind="filled" size="lg" block class="mt24 rise" onClick={() => setStep(1)}>Get started</Btn>
-      </div>}
-      {step === 1 && <div class="col gap16 rise">
-        <button class="back wel-back" onClick={() => setStep(0)}><Icon name="chevL" size={22} sw={2.2} />Back</button>
-        <div><h1 class="t1">Your business</h1><p class="muted mt8">Shown on quotes, invoices and emails.</p></div>
-        <Field label="Business name" error={err}><Input value={v.name} onChange={(x) => { set('name')(x); setErr(''); }} autofocus placeholder="e.g. PestX" /></Field>
-        <div class="form-grid">
-          <Field label="Your name"><Input value={v.owner} onChange={set('owner')} autocomplete="name" /></Field>
-          <Field label="Email"><Input type="email" value={v.email} onChange={set('email')} autocomplete="email" /></Field>
-          <Field label="Phone"><Input type="tel" value={v.phone} onChange={set('phone')} inputmode="tel" /></Field>
-          <Field label="ABN"><Input value={v.abn} onChange={set('abn')} inputmode="numeric" /></Field>
-          <Field label="Pest management licence" class="span2"><Input value={v.licence} onChange={set('licence')} /></Field>
-        </div>
-        {err && err !== 'Add your business name' && <div class="ferr">{err}</div>}
-        <Btn kind="filled" size="lg" block disabled={busy} onClick={() => finish()}>{busy ? 'Setting up…' : 'Start using PestX Flow'}</Btn>
+  const takeLogo = async (f) => {
+    if (!f || !/^image\//.test(f.type)) return;
+    try { const bmp = await createImageBitmap(f), k = Math.min(1, 360 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); set('logo')(c.toDataURL('image/png')); } catch {}
+  };
+  const key = (e) => { if (e.key === 'Enter' && !e.shiftKey && e.target.tagName === 'INPUT' && !e.target.closest('.addr-f')) { e.preventDefault(); next(); } };
+  const custom = !BRANDS0.includes((v.brand || '').toUpperCase());
+  return <div class={`lock welcome st-${step} ${out ? 'out' : ''}`} onKeyDown={key}>
+    <div class="wel-art"><div class="wel-brand">{APP_ICON(34)}{WORDMARK()}</div><div class="wel-stage" key={step >= 1 && step <= 2 ? 1 : step}><SetupArt step={step} v={v} /></div></div>
+    <div class="wel-main"><div class="wel-col">
+      {step > 0 && !done && <div class="wel-top"><button class="back wel-back" onClick={() => setStep(step - 1)}><Icon name="chevL" size={22} sw={2.2} />Back</button>
+        <div class="wel-prog" aria-label={`Step ${step} of ${LAST}`}>{[1, 2, 3, 4].map((n) => <i class={n < step ? 'done' : n === step ? 'on' : ''} />)}</div></div>}
+      {done ? <div class="wel-done"><span class="wel-tick"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" /><path d="M15 27l7 7 15-16" /></svg></span><h1 class="t1 mt16">You’re all set</h1><p class="muted mt8">{v.start === 'import' ? 'Opening import…' : `Welcome to ${v.name}.`}</p></div>
+      : <div class={`wel-step ${dir}`} key={step}>
+        {step === 0 && <div class="col wel-0">
+          <h1 class="wel-h">Run every job<br />from one place.</h1>
+          <p class="wel-p">Bookings, inspections, photo reports and invoices for {WORDMARK()}.</p>
+          <Btn kind="filled" size="lg" block class="mt24" onClick={next}>Get started</Btn>
+        </div>}
+        {step === 1 && <div class="col gap16">
+          <div><h1 class="t1">First, you</h1><p class="muted mt8">So your team and customers know who they’re dealing with.</p></div>
+          <Field label="Your name"><Input value={v.owner} onChange={set('owner')} autocomplete="name" placeholder="Full name" autofocus /></Field>
+          <div class="form-grid"><Field label="Email"><Input type="email" value={v.email} onChange={set('email')} autocomplete="email" placeholder="you@business.com.au" /></Field>
+            <Field label="Mobile"><Input type="tel" value={v.phone} onChange={set('phone')} placeholder="04xx xxx xxx" /></Field></div>
+        </div>}
+        {step === 2 && <div class="col gap16">
+          <div><h1 class="t1">Your business</h1><p class="muted mt8">Printed on every quote, invoice and report.</p></div>
+          <Field label="Business name" error={err}><Input value={v.name} onChange={set('name')} autofocus placeholder="e.g. PestX" /></Field>
+          <div class="form-grid"><Field label="ABN"><Input value={v.abn} onChange={set('abn')} inputmode="numeric" placeholder="11 digits" /></Field>
+            <Field label="Pest management licence"><Input value={v.licence} onChange={set('licence')} placeholder="Licence number" /></Field></div>
+          <Field label="Business address"><AddressField value={v.address} onChange={set('address')} /></Field>
+        </div>}
+        {step === 3 && <div class="col gap16">
+          <div><h1 class="t1">Make it yours</h1><p class="muted mt8">Your logo and colour on everything you send.</p></div>
+          <div class="wel-phone-prev"><SetupArt step={3} v={v} /></div>
+          <div class="card wel-logo" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); takeLogo(e.dataTransfer.files[0]); }}>
+            <img src={brandMark({ name: v.name, brand: v.brand, logo: v.logo })} alt="" />
+            <div class="grow"><div class="head">Logo</div><div class="muted sub">{v.logo ? 'Looking good' : 'PNG or JPG — or skip, we’ll make one'}</div></div>
+            <Btn kind="gray" size="sm" onClick={() => logoIn.current.click()}>{v.logo ? 'Replace' : 'Upload'}</Btn>
+            <input ref={logoIn} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={(e) => { const f = e.currentTarget.files[0]; e.currentTarget.value = ''; takeLogo(f); }} />
+          </div>
+          <div><div class="flabel mb8">Brand colour</div><div class="swatches">{BRANDS0.map((c) => <button type="button" class={`swatch ${(v.brand || '').toUpperCase() === c ? 'on' : ''}`} style={`--c:${c}`} aria-label={c} onClick={() => set('brand')(c)} />)}
+            <button ref={pick} type="button" class={`swatch pick ${custom ? 'on' : ''}`} style={custom ? `--c:${v.brand}` : ''} aria-label="Choose any colour" onClick={() => setCpk(!cpk)} />
+            <Floating anchor={pick} open={cpk} onClose={() => setCpk(false)} label="Brand colour" class="pop-cpk"><ColorPop value={v.brand} onChange={set('brand')} /></Floating></div></div>
+        </div>}
+        {step === 4 && <div class="col gap16">
+          <div><h1 class="t1">Your customers</h1><p class="muted mt8">Bring them across now, or add them as you go.</p></div>
+          <div class="wel-opts">{[['import', 'importDoc', 'var(--green)', 'Import from a spreadsheet', 'Excel or CSV — names, addresses, last service'], ['fresh', 'star', 'var(--accent)', 'Start fresh', 'Add customers as you book jobs']].map(([k, ic, c, t, d]) =>
+            <button type="button" class={`wel-opt ${v.start === k ? 'on' : ''}`} onClick={() => set('start')(k)} aria-pressed={v.start === k}><Ico name={ic} c={c} size="lg" /><div class="grow"><div class="head">{t}</div><div class="muted sub">{d}</div></div><span class="wel-radio" /></button>)}</div>
+        </div>}
+        {step > 0 && <><div class="grow" />{err && step !== 2 && <div class="ferr">{err}</div>}
+          <Btn kind="filled" size="lg" block class="mt24" disabled={busy} onClick={next}>{step < LAST ? 'Continue' : busy ? 'Setting up…' : v.start === 'import' ? 'Finish and import' : 'Finish'}</Btn>
+          <button class="wel-skip" style={step === 3 || step === 1 ? '' : 'visibility:hidden'} tabIndex={step === 3 || step === 1 ? 0 : -1} onClick={() => setStep(step + 1)}>Skip for now</button></>}
       </div>}
     </div></div>
   </div>;
@@ -451,6 +504,9 @@ function App() {
 
   const ready = st.ready && booted;
   const needsSetup = ready && !st.settings?.setupDone;
+  // onboarding stays on screen after setup is saved so its finish moment plays, then lifts away over the app
+  const [onb, setOnb] = useState(false);
+  useEffect(() => { if (needsSetup) setOnb(true); }, [needsSetup]);
   const canSetup = st.isOwner || st.mode === 'local' || st.dbAdmin;
   const pending = ready && !needsSetup && !st.member && st.mode === 'cloud' && !st.isOwner;
   return <ActiveShell>
@@ -462,7 +518,7 @@ function App() {
         </main>
         {layout === 'phone' && <TabBar hidden={false} />}
       </>}
-      {needsSetup && (canSetup ? <Welcome onDone={() => { go('home'); toast('You’re all set', { icon: 'checkCircle' }); setTimeout(() => runEngine(true), 1500); }} /> : <div class="lock"><Empty icon={st.viewOnly ? 'lock' : 'hourglass'} title={st.viewOnly ? 'View-only access' : 'Waiting for setup'} message={st.viewOnly ? 'This CRM is shared with you as view-only. Ask the owner to share it with you as an editor.' : 'The owner hasn’t finished setting up this CRM yet. Check back soon.'} /></div>)}
+      {(needsSetup || onb) && (canSetup ? <Welcome onDone={() => { setOnb(false); toast('You’re all set', { icon: 'checkCircle' }); setTimeout(() => runEngine(true), 1500); }} /> : <div class="lock"><Empty icon={st.viewOnly ? 'lock' : 'hourglass'} title={st.viewOnly ? 'View-only access' : 'Waiting for setup'} message={st.viewOnly ? 'This CRM is shared with you as view-only. Ask the owner to share it with you as an editor.' : 'The owner hasn’t finished setting up this CRM yet. Check back soon.'} /></div>)}
       {pending && <div class="lock"><Empty icon="lock" title="Ask for access" message={`You’re signed in as ${st.me?.email || 'a guest'}, but you haven’t been added to the team yet. Ask the owner to add your email under Team.`} /></div>}
       <Overlays />
       <Toasts />

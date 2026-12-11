@@ -9,7 +9,7 @@ import { AreaChart, Donut, BarChart, Ticker, Spark } from '../charts.jsx';
 import { money, compact, fmt, fmtDay, match, dayDiff, by, isoDay, addDays, sum, round2, totals, uid, monthKey, addMonths, groupBy, debounce, startOfMonth } from '../util.js';
 import { invStatus, invBalance, invTotal, invPaid, quoteTotal } from '../automation.js';
 import { composeEmail, fill, ctxFor, composeSMS } from '../comms.jsx';
-import { financialPdf, docModel, docTone, sharePdf, saveFile, payLink, exportXLSX, xeroInvoicesCSV, qboInvoicesCSV, xeroBillsCSV } from '../files.js';
+import { financialPdf, docModel, docTone, sharePdf, saveFile, preparing, payLink, exportXLSX, xeroInvoicesCSV, qboInvoicesCSV, xeroBillsCSV } from '../files.js';
 import { pick } from './common.jsx';
 import { editJob } from './jobs.jsx';
 
@@ -47,7 +47,7 @@ export async function sendDoc(kind, rec) {
   return sent;
 }
 export async function printDoc(kind, rec) {
-  try { const blob = financialPdf({ kind, rec }); await saveFile(`${kind === 'quote' ? 'Quote' : kind === 'receipt' ? 'Receipt' : 'Invoice'} ${rec.number}.pdf`, blob); } catch (e) { toastError(e); }
+  try { await preparing('PDF', async () => { const blob = financialPdf({ kind, rec }); await saveFile(`${kind === 'quote' ? 'Quote' : kind === 'receipt' ? 'Receipt' : 'Invoice'} ${rec.number}.pdf`, blob); });} catch (e) { toastError(e); }
 }
 
 // ---------- Quotes list ----------

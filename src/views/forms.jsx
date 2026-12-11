@@ -7,7 +7,7 @@ import { Page, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, Segmented, R
 import { PickField, ELink, member } from './common.jsx';
 import { HBars, Ticker } from '../charts.jsx';
 import { fmt, fmtDay, by, uid, isoDay, dayDiff } from '../util.js';
-import { formPdf, saveFile } from '../files.js';
+import { formPdf, saveFile, preparing } from '../files.js';
 import { composeEmail } from '../comms.jsx';
 
 const FIELD_TYPES = [{ type: 'text', label: 'Short text', icon: 'textformat' }, { type: 'textarea', label: 'Paragraph', icon: 'note' }, { type: 'number', label: 'Number', icon: 'number' }, { type: 'date', label: 'Date', icon: 'calendar' }, { type: 'checkbox', label: 'Tick box', icon: 'checkSquare' }, { type: 'passfail', label: 'Pass / fail', icon: 'shield' }, { type: 'select', label: 'Choice', icon: 'chevUD' }, { type: 'photo', label: 'Photos', icon: 'camera' }, { type: 'signature', label: 'Signature', icon: 'signature' }, { type: 'heading', label: 'Section heading', icon: 'heading' }];
@@ -36,7 +36,7 @@ export function FormsRoot() {
   </Page>;
 }
 async function newTemplate() { const t = save('formTemplates', { name: 'Untitled form', icon: 'form', color: 'var(--blue)', category: 'General', fields: [{ id: uid('f'), type: 'text', label: 'Question', required: false }] }); push('formBuilder', { id: t.id, title: 'Forms' }); }
-async function printSub(s) { try { await saveFile(`${get('formTemplates', s.templateId)?.name || 'Form'} ${isoDay(s.submittedAt || s.createdAt)}.pdf`, await formPdf(s)); } catch (e) { toastError(e); } }
+async function printSub(s) { try { await preparing('PDF', async () => saveFile(`${get('formTemplates', s.templateId)?.name || 'Form'} ${isoDay(s.submittedAt || s.createdAt)}.pdf`, await formPdf(s))); } catch (e) { toastError(e); } }
 function emailSub(s) { const t = get('formTemplates', s.templateId); composeEmail({ customerId: s.customerId, rc: 'submissions', rid: s.id, subject: `${t?.name || 'Form'} — ${fmt(s.submittedAt || s.createdAt)}`, body: `Hi,\n\nPlease find the ${t?.name || 'form'} record attached.\n\n${S.settings?.business?.name || ''}`, attachments: [{ filename: `${t?.name || 'Form'}.pdf`, make: () => formPdf(get('submissions', s.id)) }] }); }
 
 export function FormBuilder({ id, back, backLabel }) {

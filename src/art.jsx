@@ -44,3 +44,16 @@ export function WelcomeArt() {
     <i class="aspark s1" /><i class="aspark s2" /><i class="aspark s3" />
   </div>;
 }
+
+// a spreadsheet turning into customer cards: used by onboarding and the import page. `run` keeps rows streaming across
+export function ImportArt({ run, names = ['Aisha Haddad', 'Noah Singh', 'Ella Kowalski'], sub = (k) => `Next service · ${['Mar', 'Jun', 'Sep'][k]}` }) {
+  return <div class={`sa-stage sa-imp ${run ? 'run' : ''}`} aria-hidden="true"><i class="aglow" />
+    <div class="sa-sheet"><div class="sa-sh-top"><Icon name="table" size={13} sw={2.2} /><i /></div>{Array.from({ length: 6 }).map((_, r) => <div class="sa-sr" style={`--i:${r}`}>{[0, 1, 2].map(() => <i class={r === 0 ? 'h' : ''} />)}</div>)}</div>
+    <span class="sa-arrow">{run ? <span class="sa-flow"><i /><i /><i /></span> : <Icon name="chevR" size={22} sw={2.6} />}</span>
+    <div class="sa-people">{names.map((n, k) => <div class="sa-p" style={`--i:${k}`}><span class="sa-av">{n.split(' ').map((w) => w[0]).join('').slice(0, 2)}</span><div><b>{n}</b><span>{sub(k)}</span></div></div>)}</div>
+  </div>;
+}
+// a document dropping into a tray, for export moments
+export function FileArt({ kind = 'xlsx' }) {
+  return <div class={`fart k-${kind}`} aria-hidden="true"><i class="aglow" /><div class="fart-doc"><span class="fart-fold" /><div class="fart-grid">{Array.from({ length: 12 }).map((_, i) => <i style={`--i:${i}`} />)}</div><b>{kind.toUpperCase()}</b></div></div>;
+}

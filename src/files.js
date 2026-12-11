@@ -9,17 +9,31 @@ import { toast, toastError } from './ui.jsx';
 export async function saveFile(filename, data) {
   const dl = S.caps.downloads;
   if (dl) {
-    try { await dl.save({ filename, data }); return true; }
+    try { await dl.save({ filename, data }); savedToast(filename); return true; }
     catch (e) { if (e?.code === 'declined') return false; if (!['unavailable', 'not_granted', 'capability_disabled', 'capability_removed'].includes(e?.code)) { toastError(new Error(e?.message || 'Couldn’t save the file')); return false; } }
   }
   try {
     const blob = data instanceof Blob ? data : new Blob([data], { type: filename.endsWith('.csv') ? 'text/csv' : 'application/octet-stream' });
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    savedToast(filename);
     return true;
   } catch { toast('Downloads aren’t available here', { icon: 'warn', color: 'var(--orange)' }); return false; }
 }
 export const canDownload = () => true;
+// an export reads as one smooth moment: a "Preparing…" toast only if building the file takes a beat, then a saved
+// toast with the file's own kind, so a quick CSV never flashes two toasts
+const KIND_ICON = { pdf: 'doc', xlsx: 'table', csv: 'table', json: 'archive', png: 'photo', jpg: 'photo' };
+let prepOff = null;
+function savedToast(filename) {
+  if (prepOff) { prepOff(); prepOff = null; }
+  const ext = (filename.split('.').pop() || '').toLowerCase();
+  toast(`Saved ${filename}`, { icon: KIND_ICON[ext] || 'download', color: ext === 'pdf' ? 'var(--red)' : ext === 'xlsx' || ext === 'csv' ? 'var(--green)' : 'var(--accent)', file: true });
+}
+export async function preparing(label, fn) {
+  const t = setTimeout(() => { prepOff = toast(`Preparing ${label}…`, { icon: 'hourglass', color: 'var(--accent)', duration: 60000, busy: true }); }, 220);
+  try { return await fn(); } finally { clearTimeout(t); if (prepOff) { const o = prepOff; prepOff = null; setTimeout(o, 50); } }
+}
 
 const INK = [29, 29, 31], MUTED = [110, 110, 115], LINE = [229, 229, 234], ACC = [0, 113, 227], FILL = [245, 245, 247];
 function biz() { return S.settings?.business || {}; }
@@ -273,7 +287,7 @@ export async function xlsxBlob(sheets) {
   return writeExcelFile(data).toBlob();
 }
 export const exportCSV = (name, columns, rows) => saveFile(`${name}.csv`, toCSV(rows, columns));
-export async function exportXLSX(name, columns, rows) { try { return saveFile(`${name}.xlsx`, await xlsxBlob([{ sheet: name, columns, rows }])); } catch (e) { toastError(e); } }
+export async function exportXLSX(name, columns, rows) { try { return await preparing('spreadsheet', async () => saveFile(`${name}.xlsx`, await xlsxBlob([{ sheet: name, columns, rows }]))); } catch (e) { toastError(e); } }
 
 // ---- Accounting: import templates ----
 const dmy = (d) => { const x = new Date(d); return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`; };

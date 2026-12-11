@@ -5,7 +5,7 @@ import { open, push, select, deselect } from '../nav.js';
 import { Icon } from '../icons.jsx';
 import { Page, usePanel, Sheet, Btn, IconBtn, Field, Input, TextArea, Select, Search, Segmented, Row, Avatar, Pill, Empty, Ico, Section, KV, MenuButton, present, toast, confirmBox, useForm, Check, openMenu, useLayout } from '../ui.jsx';
 import { Timeline, NoteBox, ELink, JobPill, jobStatus, jobType, Attachments, BulkBar, PickField, MemberChips, Avatars, Checklist, member, assetType, DataTable, useBoardFit, dragScroll } from './common.jsx';
-import { money, fmt, fmtDay, fmtTime, match, dayDiff, by, toLocalInput, sum, round2, isoDay, addDays } from '../util.js';
+import { money, fmt, fmtDay, fmtTime, match, dayDiff, by, toLocalInput, sum, round2, isoDay, addDays, shortAddr } from '../util.js';
 import { JOB_STATUSES, JOB_CHECKLIST } from '../defaults.js';
 import { startCall, composeSMS, composeEmail } from '../comms.jsx';
 import { invTotal } from '../automation.js';
@@ -57,10 +57,10 @@ export function JobsRoot({ sel, layout }) {
     const cols = [
       { key: 'job', label: 'Job', w: 'minmax(0,2.7fr)', sort: (j) => (j.title || '').toLowerCase(), render: (j) => { const t = jobType(j.type); return <><Ico name={t.icon} c={t.color} soft /><div class="dt-s"><div class="dt-1">{j.title}</div><div class="dt-2 tnum">{j.number} · {j.type}</div></div></>; } },
       { key: 'cust', label: 'Customer', w: 'minmax(0,1.4fr)', sort: (j) => (get('customers', j.customerId)?.name || '~').toLowerCase(), render: (j) => <span class="ell">{get('customers', j.customerId)?.name || 'No customer'}</span> },
-      { key: 'site', label: 'Site', w: 'minmax(0,1.7fr)', render: (j) => <span class="ell dim">{get('sites', j.siteId)?.address || '—'}</span> },
-      { key: 'when', label: 'When', w: '150px', sort: (j) => j.start || '9999', render: (j) => (j.start ? <div class="dt-s"><div class="tnum">{fmtDay(j.start)}</div><div class="dt-2 tnum">{fmtTime(j.start)}</div></div> : <span class="dim">Unscheduled</span>) },
-      { key: 'who', label: 'Assigned', w: '92px', render: (j) => ((j.assignees || []).length ? <Avatars ids={j.assignees} size={24} /> : <span class="dim">—</span>) },
-      { key: 'status', label: 'Status', w: '128px', sort: (j) => ORDER[j.status] ?? 99, render: (j) => <JobPill s={j.status} /> },
+      { key: 'site', label: 'Site', w: 'minmax(0,1.6fr)', render: (j) => { const a = get('sites', j.siteId)?.address; return <span class="ell dim" data-tip={a}>{shortAddr(a) || '—'}</span>; } },
+      { key: 'when', label: 'When', w: '108px', sort: (j) => j.start || '9999', render: (j) => (j.start ? <div class="dt-s"><div class="tnum">{fmtDay(j.start)}</div><div class="dt-2 tnum">{fmtTime(j.start)}</div></div> : <span class="dim">Unscheduled</span>) },
+      { key: 'who', label: 'Assigned', w: '78px', render: (j) => ((j.assignees || []).length ? <Avatars ids={j.assignees} size={24} /> : <span class="dim">—</span>) },
+      { key: 'status', label: 'Status', w: '122px', sort: (j) => ORDER[j.status] ?? 99, render: (j) => <JobPill s={j.status} /> },
     ];
     return <Page title="Jobs" subtitle={`${rows.length} of ${jobs.length}`} actions={actions}>
       <div class="toolbar dt-bar"><Search value={q} onChange={setQ} placeholder="Search jobs, customers, addresses" /><Segmented options={SEGS.map((s) => ({ ...s, count: counts[s.value] }))} value={seg} onChange={setSeg} />{tech && <button class="chip on" onClick={() => setTech('')}><Avatar m={member(tech)} size={18} />{member(tech)?.name}<Icon name="x" size={13} /></button>}</div>

@@ -7,7 +7,7 @@ import { Page, Sheet, Btn, IconBtn, Field, Input, Select, Segmented, Row, Pill, 
 import { AreaChart, BarChart, Donut, HBars, Spark, Ticker } from '../charts.jsx';
 import { money, compact, fmt, fmtDay, dayDiff, by, isoDay, addDays, addMonths, sum, round2, monthKey, startOfMonth, groupBy, isEmail, now, toCSV, plural } from '../util.js';
 import { invStatus, invBalance, invTotal, invPaid, quoteTotal, registerReportRunner, attachMakers } from '../automation.js';
-import { tablePdf, xlsxBlob, saveFile } from '../files.js';
+import { tablePdf, xlsxBlob, saveFile, preparing } from '../files.js';
 import { gmailSend, gmailReady, logMessage } from '../comms.jsx';
 import { member, jobType, taskType } from './common.jsx';
 
@@ -160,7 +160,7 @@ async function buildFile(def, R, fmt_) {
   if (fmt_ === 'xlsx') return { filename: `${name}.xlsx`, blob: await xlsxBlob([{ sheet: def.title, columns, rows: res.rows }]) };
   return { filename: `${name}.csv`, blob: new Blob([toCSV(res.rows, columns)], { type: 'text/csv' }) };
 }
-async function exportReport(def, R, fmt_) { try { const f = await buildFile(def, R, fmt_); await saveFile(f.filename, f.blob); } catch (e) { toastError(e); } }
+async function exportReport(def, R, fmt_) { try { await preparing(fmt_ === 'pdf' ? 'PDF' : 'report', async () => { const f = await buildFile(def, R, fmt_); await saveFile(f.filename, f.blob); }); } catch (e) { toastError(e); } }
 
 attachMakers.report = (m) => { const def = REPORTS.find((r) => r.key === m.report); if (!def) return null; const R = rangeOf(m.range || '30d'); return { filename: `${def.title}.${m.format || 'pdf'}`, make: async () => (await buildFile(def, R, m.format || 'pdf')).blob }; };
 registerReportRunner(async (s) => {

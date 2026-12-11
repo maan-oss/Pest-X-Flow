@@ -247,14 +247,14 @@ const tSubs = new Set();
 const setTS = (f) => { TS = f(TS); tSubs.forEach((x) => x()); };
 const TT = new Map();
 const arm = (id, ms) => { clearTimeout(TT.get(id)); TT.set(id, setTimeout(() => dismissToast(id), ms)); };
-export function toast(text, { icon = 'checkCircle', color = 'var(--green)', undo, action, duration = 2600 } = {}) {
+export function toast(text, { icon = 'checkCircle', color = 'var(--green)', undo, action, duration = 2600, file, busy } = {}) {
   const id = uid();
   // the same message twice in a row is one toast that stays up longer, not two stacked
   const same = TS.find((x) => !x.out && x.text === text && !x.undo && !undo);
   if (same) { setTS((t) => t.map((x) => (x.id === same.id ? { ...x, n: (x.n || 1) + 1 } : x))); arm(same.id, duration); return () => dismissToast(same.id); }
   const live = TS.filter((x) => !x.out);
   if (live.length >= 3) dismissToast(live[0].id);
-  setTS((t) => [...t, { id, text, icon, color, undo, action, ms: undo || action ? 6000 : duration }]);
+  setTS((t) => [...t, { id, text, icon, color, undo, action, file, busy, ms: undo || action ? 6000 : duration }]);
   arm(id, undo || action ? 6000 : duration);
   return () => dismissToast(id);
 }
@@ -266,9 +266,9 @@ export function Toasts() {
   // each toast sits in a slot that folds shut as it leaves, so the ones left glide together instead of jumping;
   // pointing at a toast holds it on screen
   return <div class="toasts" role="status" aria-live="polite">{TS.map((t) => (
-    <div key={t.id} class={`toast-w ${t.out ? 'out' : ''}`}><div class={`toast ${t.out ? 'out' : ''}`} style={`--c:${t.color}`}
+    <div key={t.id} class={`toast-w ${t.out ? 'out' : ''}`}><div class={`toast ${t.out ? 'out' : ''} ${t.file ? 'file' : ''} ${t.busy ? 'busy' : ''}`} style={`--c:${t.color}`}
       onMouseEnter={() => { if (!t.out) clearTimeout(TT.get(t.id)); }} onMouseLeave={() => { if (!t.out) arm(t.id, 1800); }}>
-      <span class="tico"><Icon name={t.icon} size={20} sw={2} /></span><span class="tx">{t.text}</span>{t.n > 1 && <span key={t.n} class="toast-n num-pop">×{t.n}</span>}
+      <span class="tico">{t.busy ? <span class="spinner" style="width:18px;height:18px" /> : <Icon name={t.icon} size={20} sw={2} />}{t.file && <i class="tdl"><Icon name="arrowR" size={10} sw={3} /></i>}</span><span class="tx">{t.text}</span>{t.n > 1 && <span key={t.n} class="toast-n num-pop">×{t.n}</span>}
       {t.undo && <button onClick={() => { t.undo(); dismissToast(t.id); }}>Undo</button>}
       {t.action && <button onClick={() => { t.action.fn(); dismissToast(t.id); }}>{t.action.label}</button>}
     </div></div>))}</div>;
